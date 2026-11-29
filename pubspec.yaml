@@ -20,5 +20,11 @@ dev_dependencies:
 
   flutter_lints: ^4.0.0
 
+
 flutter:
   uses-material-design: true
+
+  assets:
+    - playzexo_logo-1.png
+    - welcome_banner-1.png
+
