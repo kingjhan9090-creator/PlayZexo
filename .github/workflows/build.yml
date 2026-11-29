@@ -25,9 +25,13 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
 
-      - name: Check Flutter project
+      - name: Generate Flutter project
+        run: |
+          flutter create --platforms=android .
+          git checkout -- lib/main.dart
+
+      - name: Install dependencies
         run: flutter pub get
 
       - name: Build APK
