@@ -203,134 +203,32 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildWelcomeBanner() {
-    return Container(
-      height: 215,
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF07133F),
-            Color(0xFF073EAD),
-            Color(0xFF00143D),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  
+Widget _buildWelcomeBanner() {
+  return Container(
+    height: 215,
+    width: double.infinity,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(28),
+      border: Border.all(color: gold, width: 3),
+      boxShadow: [
+        BoxShadow(
+          color: royalBlue.withValues(alpha: 0.25),
+          blurRadius: 15,
+          offset: const Offset(0, 7),
         ),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: gold, width: 3),
-        boxShadow: [
-          BoxShadow(
-            color: royalBlue.withValues(alpha: 0.25),
-            blurRadius: 15,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -35,
-            top: -65,
-            child: Transform.rotate(
-              angle: -0.4,
-              child: Container(
-                width: 150,
-                height: 320,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.blue.withValues(alpha: 0.5),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 27, 10, 15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Welcome to',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                const Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'Play',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      TextSpan(
-                        text: 'Zexo',
-                        style: TextStyle(color: gold),
-                      ),
-                    ],
-                  ),
-                  style: TextStyle(
-                    fontSize: 37,
-                    fontWeight: FontWeight.w900,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Play  •  Chat  •  Win',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 13),
-                Container(
-                  width: 135,
-                  height: 3,
-                  color: gold,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Play Together\nConnect Forever 💛',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            right: 8,
-            bottom: 8,
-            child: Icon(
-              Icons.people_alt_rounded,
-              size: 105,
-              color: Colors.white.withValues(alpha: 0.16),
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              height: 5,
-              color: gold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+      ],
+    ),
+    child: Image.asset(
+      'welcome_banner-1.png',
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.fill,
+    ),
+  );
+}
+
 
   Widget _buildFeatureCard(int index) {
     return Container(
