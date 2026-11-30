@@ -1,5 +1,5 @@
 
-name: Build PlayZexo APK
+name: playzexo
 
 on:
   workflow_dispatch:
