@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "18019100060",
+    "project_id": "playzexo-75ba1",
+    "storage_bucket": "playzexo-75ba1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:18019100060:android:a90e4785ec16cf03549459",
+        "android_client_info": {
+          "package_name": "com.example.playzexo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC9IS-NzDaNC0ZWIBzjxIGWilMu-icGNng"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
