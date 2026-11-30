@@ -23,10 +23,121 @@ class PlayZexoApp extends StatelessWidget {
         scaffoldBackgroundColor: pageColor,
         colorScheme: ColorScheme.fromSeed(seedColor: royalBlue),
       ),
-      home: const HomePage(),
+      home: const StartupPage(),
     );
   }
 }
+
+// STARTUP LOADING PAGE
+
+class StartupPage extends StatefulWidget {
+  const StartupPage({super.key});
+
+  @override
+  State<StartupPage> createState() => _StartupPageState();
+}
+
+class _StartupPageState extends State<StartupPage> {
+  @override
+  void initState() {
+    super.initState();
+    _openHome();
+  }
+
+  Future<void> _openHome() async {
+    await Future.delayed(const Duration(seconds: 10));
+
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const HomePage(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color(0xFF07164B),
+              Color(0xFF0755E9),
+              Color(0xFF07164B),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'PlayZexo Crown Gaming Emblem.png',
+                width: 190,
+                height: 190,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(height: 22),
+              const Text(
+                'PlayZexo',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 38,
+                  fontWeight: FontWeight.w900,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'CHAT  •  PARTY  •  GAME  •  FRIENDS',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: gold,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
+                ),
+              ),
+              const SizedBox(height: 15),
+              const Text(
+                'Play Together Connect Forever',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 45),
+              const SizedBox(
+                width: 38,
+                height: 38,
+                child: CircularProgressIndicator(
+                  strokeWidth: 4,
+                  valueColor: AlwaysStoppedAnimation<Color>(gold),
+                ),
+              ),
+              const SizedBox(height: 15),
+              const Text(
+                'Loading PlayZexo...',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// HOME PAGE
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -203,32 +314,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  
-Widget _buildWelcomeBanner() {
-  return Container(
-    height: 215,
-    width: double.infinity,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(28),
-      border: Border.all(color: gold, width: 3),
-      boxShadow: [
-        BoxShadow(
-          color: royalBlue.withValues(alpha: 0.25),
-          blurRadius: 15,
-          offset: const Offset(0, 7),
-        ),
-      ],
-    ),
-    child: Image.asset(
-      'welcome_banner-1.png',
+  Widget _buildWelcomeBanner() {
+    return Container(
+      height: 215,
       width: double.infinity,
-      height: double.infinity,
-      fit: BoxFit.fill,
-    ),
-  );
-}
-
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: gold, width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: royalBlue.withValues(alpha: 0.25),
+            blurRadius: 15,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Image.asset(
+        'welcome_banner-1.png',
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.fill,
+      ),
+    );
+  }
 
   Widget _buildFeatureCard(int index) {
     return Container(
