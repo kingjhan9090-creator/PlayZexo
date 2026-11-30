@@ -881,12 +881,14 @@ class _GoldenIdCardState extends State<GoldenIdCard>
                         color: Color(0xFF382300),
                         fontSize: 19,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 2)),
+                  letterSpacing: 2)),
               ]),
             ),
           ),
         ),
       );
+    }
+}
 
 class _ProfileStat extends StatelessWidget {
   final String value, label;
