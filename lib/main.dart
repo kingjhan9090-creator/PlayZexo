@@ -1,4 +1,7 @@
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -14,6 +17,102 @@ const navy = Color(0xFF07164B);
 const royalBlue = Color(0xFF0755E9);
 const gold = Color(0xFFFFC52E);
 const pageColor = Color(0xFFF2F5FF);
+
+const String playZexoServer =
+    'https://playzexo-id-server.abuzarshah909404.workers.dev';
+
+// =====================================================
+// CLOUDFLARE PLAYZEXO ID SYSTEM
+// =====================================================
+
+Future<Map<String, dynamic>> assignPlayZexoId(User user) async {
+  final token = await user.getIdToken(true);
+
+  if (token == null || token.isEmpty) {
+    throw Exception('Could not verify your account.');
+  }
+
+  final client = HttpClient();
+
+  try {
+    final request = await client
+        .postUrl(Uri.parse('$playZexoServer/assign'))
+        .timeout(const Duration(seconds: 20));
+
+    request.headers.set(
+      HttpHeaders.authorizationHeader,
+      'Bearer $token',
+    );
+
+    request.headers.contentType = ContentType.json;
+    request.write('{}');
+
+    final response = await request
+        .close()
+        .timeout(const Duration(seconds: 20));
+
+    final responseBody =
+        await response.transform(utf8.decoder).join();
+
+    final decoded = jsonDecode(responseBody);
+
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('Invalid server response.');
+    }
+
+    if (response.statusCode != 200 ||
+        decoded['success'] != true) {
+      throw Exception(
+        decoded['error']?.toString() ??
+            'ID assignment failed.',
+      );
+    }
+
+    final userId = decoded['userId']?.toString();
+
+    if (userId == null || userId.isEmpty) {
+      throw Exception('PlayZexo ID was not received.');
+    }
+
+    return {
+      'userId': userId,
+      'isGoldenId': decoded['isGoldenId'] == true,
+    };
+  } finally {
+    client.close(force: true);
+  }
+}
+
+// =====================================================
+// CREATE FIRESTORE PROFILE
+// ID IS NOT STORED OR EDITED IN FIRESTORE
+// =====================================================
+
+Future<void> createProfileIfMissing(User user) async {
+  final db = FirebaseFirestore.instance;
+  final profileRef = db.collection('users').doc(user.uid);
+
+  final existing = await profileRef.get();
+
+  if (existing.exists) {
+    return;
+  }
+
+  await profileRef.set({
+    'uid': user.uid,
+    'email': user.email ?? '',
+    'name': 'PlayZexo User',
+    'bio': 'Welcome to my PlayZexo profile!',
+    'gender': 'None',
+    'country': 'United Arab Emirates',
+    'createdAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+}
+
+// =====================================================
+// APP
+// =====================================================
 
 class PlayZexoApp extends StatelessWidget {
   const PlayZexoApp({super.key});
@@ -33,7 +132,9 @@ class PlayZexoApp extends StatelessWidget {
   }
 }
 
+// =====================================================
 // STARTUP PAGE
+// =====================================================
 
 class StartupPage extends StatefulWidget {
   const StartupPage({super.key});
@@ -51,6 +152,7 @@ class _StartupPageState extends State<StartupPage> {
 
   Future<void> _openHome() async {
     await Future.delayed(const Duration(seconds: 10));
+
     if (!mounted) return;
 
     Navigator.pushReplacement(
@@ -117,7 +219,7 @@ class _StartupPageState extends State<StartupPage> {
                 height: 38,
                 child: CircularProgressIndicator(
                   strokeWidth: 4,
-                  valueColor: AlwaysStoppedAnimation<Color>(gold),
+                  valueColor: AlwaysStoppedAnimation(gold),
                 ),
               ),
               const SizedBox(height: 15),
@@ -133,7 +235,9 @@ class _StartupPageState extends State<StartupPage> {
   }
 }
 
+// =====================================================
 // AUTH GATE
+// =====================================================
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -159,74 +263,9 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-// AUTOMATIC PLAYZEXO ID SYSTEM
-
-Future<void> assignPlayZexoId(User user) async {
-  final db = FirebaseFirestore.instance;
-
-  final userRef = db.collection('users').doc(user.uid);
-  final counterRef = db.collection('system').doc('idCounter');
-
-  await db.runTransaction((transaction) async {
-    final existingUser = await transaction.get(userRef);
-
-    // Existing account keeps its original ID.
-    if (existingUser.exists &&
-        existingUser.data()?['userId'] != null) {
-      return;
-    }
-
-    final counterSnapshot = await transaction.get(counterRef);
-    final currentCount =
-        (counterSnapshot.data()?['count'] as num?)?.toInt() ?? 0;
-
-    late String newId;
-    late bool isGolden;
-
-    if (currentCount == 0) {
-      newId = '11123';
-      isGolden = true;
-    } else if (currentCount == 1) {
-      newId = '11234';
-      isGolden = true;
-    } else {
-      newId = (1000000000 + currentCount - 2).toString();
-      isGolden = false;
-    }
-
-    final idRef = db.collection('userIds').doc(newId);
-    final idSnapshot = await transaction.get(idRef);
-
-    if (idSnapshot.exists) {
-      throw Exception('ID already exists. Please try again.');
-    }
-
-    transaction.set(counterRef, {
-      'count': currentCount + 1,
-    });
-
-    transaction.set(idRef, {
-      'uid': user.uid,
-      'userId': newId,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    transaction.set(userRef, {
-      'uid': user.uid,
-      'email': user.email,
-      'userId': newId,
-      'isGoldenId': isGolden,
-      'name': 'PlayZexo User',
-      'bio': 'Welcome to my PlayZexo profile!',
-      'gender': 'None',
-      'country': 'United Arab Emirates',
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  });
-}
-
+// =====================================================
 // LOGIN AND SIGNUP
+// =====================================================
 
 class LoginSignupPage extends StatefulWidget {
   const LoginSignupPage({super.key});
@@ -252,6 +291,7 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
 
   void _message(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -274,6 +314,8 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
     setState(() => _loading = true);
 
     try {
+      User? user;
+
       if (_isLogin) {
         final credential =
             await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -281,17 +323,7 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
           password: password,
         );
 
-        final user = credential.user;
-        if (user != null) {
-          final doc = await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-
-          if (!doc.exists || doc.data()?['userId'] == null) {
-            await assignPlayZexoId(user);
-          }
-        }
+        user = credential.user;
       } else {
         final credential =
             await FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -299,18 +331,19 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
           password: password,
         );
 
-        final user = credential.user;
-        if (user == null) {
-          throw Exception('Account could not be created.');
-        }
-
-        try {
-          await assignPlayZexoId(user);
-        } catch (_) {
-          await user.delete();
-          rethrow;
-        }
+        user = credential.user;
       }
+
+      if (user == null) {
+        throw Exception('Account could not be created.');
+      }
+
+      // Cloudflare returns the same ID for an existing UID.
+      await assignPlayZexoId(user);
+
+      // Create profile only if it does not already exist.
+      await createProfileIfMissing(user);
+
     } on FirebaseAuthException catch (e) {
       String message;
 
@@ -338,9 +371,13 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
 
       _message(message);
     } catch (e) {
-      _message('Could not complete account setup. Please try again.');
+      _message(
+        'Account setup could not finish. Please login again to retry.',
+      );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -410,7 +447,9 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
                       ).copyWith(
                         suffixIcon: IconButton(
                           onPressed: () {
-                            setState(() => _hidePassword = !_hidePassword);
+                            setState(() {
+                              _hidePassword = !_hidePassword;
+                            });
                           },
                           icon: Icon(
                             _hidePassword
@@ -451,7 +490,9 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
                       onPressed: _loading
                           ? null
                           : () {
-                              setState(() => _isLogin = !_isLogin);
+                              setState(() {
+                                _isLogin = !_isLogin;
+                              });
                             },
                       child: Text(
                         _isLogin
@@ -495,7 +536,9 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
   }
 }
 
+// =====================================================
 // COUNTRY LIST
+// =====================================================
 
 const Map<String, String> countryCodes = {
   'Afghanistan': 'AF',
@@ -567,6 +610,7 @@ const Map<String, String> countryCodes = {
 
 String _countryFlag(String country) {
   final code = countryCodes[country];
+
   if (code == null) return '🌍';
 
   return String.fromCharCodes(
@@ -574,7 +618,9 @@ String _countryFlag(String country) {
   );
 }
 
+// =====================================================
 // PROFILE PAGE
+// =====================================================
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -584,12 +630,31 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  Future<DocumentSnapshot<Map<String, dynamic>>> _loadProfile() async {
-    final user = FirebaseAuth.instance.currentUser!;
-    return FirebaseFirestore.instance
+  Future<Map<String, dynamic>> _loadProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      throw Exception('User is not logged in.');
+    }
+
+    // Get authoritative ID from Cloudflare.
+    final idData = await assignPlayZexoId(user);
+
+    // Get profile information from Firestore.
+    final doc = await FirebaseFirestore.instance
         .collection('users')
         .doc(user.uid)
         .get();
+
+    if (!doc.exists) {
+      throw Exception('Profile not found.');
+    }
+
+    return {
+      ...?doc.data(),
+      'userId': idData['userId'],
+      'isGoldenId': idData['isGoldenId'],
+    };
   }
 
   Future<void> _logout() async {
@@ -598,25 +663,63 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser!;
-
     return SafeArea(
-      child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      child: FutureBuilder<Map<String, dynamic>>(
         future: _loadProfile(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
-          if (!snapshot.hasData || !snapshot.data!.exists) {
-            return const Center(child: Text('Profile not found.'));
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      color: royalBlue,
+                      size: 45,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Could not load your profile.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: navy,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: () {
+                        setState(() {});
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
 
-          final data = snapshot.data!.data()!;
+          if (!snapshot.hasData) {
+            return const Center(
+              child: Text('Profile not found.'),
+            );
+          }
+
+          final data = snapshot.data!;
           final name = data['name'] ?? 'PlayZexo User';
-          final bio = data['bio'] ?? 'Welcome to my PlayZexo profile!';
+          final bio =
+              data['bio'] ?? 'Welcome to my PlayZexo profile!';
           final gender = data['gender'] ?? 'None';
-          final country = data['country'] ?? 'United Arab Emirates';
+          final country =
+              data['country'] ?? 'United Arab Emirates';
           final userId = data['userId']?.toString() ?? 'Not assigned';
           final isGolden = data['isGoldenId'] == true;
 
@@ -652,7 +755,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(27),
-                    border: Border.all(color: const Color(0xFFDCE5FF)),
+                    border: Border.all(
+                      color: const Color(0xFFDCE5FF),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: navy.withValues(alpha: .08),
@@ -667,7 +772,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(color: gold, width: 3),
+                          border: Border.all(
+                            color: gold,
+                            width: 3,
+                          ),
                         ),
                         child: const CircleAvatar(
                           radius: 54,
@@ -681,7 +789,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        name,
+                        name.toString(),
                         style: const TextStyle(
                           color: navy,
                           fontSize: 22,
@@ -692,7 +800,9 @@ class _ProfilePageState extends State<ProfilePage> {
                       Text(
                         'ID: $userId',
                         style: TextStyle(
-                          color: isGolden ? const Color(0xFFB8860B) : royalBlue,
+                          color: isGolden
+                              ? const Color(0xFFB8860B)
+                              : royalBlue,
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.2,
@@ -716,7 +826,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            _countryFlag(country),
+                            _countryFlag(country.toString()),
                             style: const TextStyle(fontSize: 23),
                           ),
                           if (gender == 'Male') ...[
@@ -739,7 +849,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        bio,
+                        bio.toString(),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Color(0xFF66718A),
@@ -792,6 +902,10 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+// =====================================================
+// PROFILE STAT
+// =====================================================
+
 class _ProfileStat extends StatelessWidget {
   final String value;
   final String label;
@@ -833,7 +947,9 @@ class _ProfileStat extends StatelessWidget {
   }
 }
 
+// =====================================================
 // HOME PAGE
+// =====================================================
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -1063,7 +1179,9 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(
               color: const Color(0xFFF5F7FF),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE6EBF8)),
+              border: Border.all(
+                color: const Color(0xFFE6EBF8),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: navy.withValues(alpha: 0.08),
@@ -1074,7 +1192,9 @@ class _HomePageState extends State<HomePage> {
             ),
             child: Icon(
               featureIcons[index],
-              color: index == 3 ? const Color(0xFF0787ED) : royalBlue,
+              color: index == 3
+                  ? const Color(0xFF0787ED)
+                  : royalBlue,
               size: 39,
             ),
           ),
@@ -1133,7 +1253,9 @@ class _HomePageState extends State<HomePage> {
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
-                    color: selected ? royalBlue : Colors.transparent,
+                    color: selected
+                        ? royalBlue
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(17),
                     boxShadow: selected
                         ? [
@@ -1151,7 +1273,9 @@ class _HomePageState extends State<HomePage> {
                       Icon(
                         navigationIcons[index],
                         size: 25,
-                        color: selected ? Colors.white : Colors.black87,
+                        color: selected
+                            ? Colors.white
+                            : Colors.black87,
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -1159,7 +1283,9 @@ class _HomePageState extends State<HomePage> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: selected ? Colors.white : Colors.black87,
+                          color: selected
+                              ? Colors.white
+                              : Colors.black87,
                         ),
                       ),
                     ],
