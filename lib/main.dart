@@ -248,29 +248,6 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             const SizedBox(height: 22),
-            _ProfileSection(
-              title: 'CARD',
-              icon: Icons.style_rounded,
-              children: const [
-                _ProfileTile(icon: Icons.crop_portrait_rounded, title: 'Frames'),
-                _ProfileTile(icon: Icons.palette_rounded, title: 'Themes'),
-                _ProfileTile(icon: Icons.auto_awesome_rounded, title: 'Ornament'),
-                _ProfileTile(icon: Icons.login_rounded, title: 'Entry'),
-                _ProfileTile(icon: Icons.inventory_2_rounded, title: 'My Valley'),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _ProfileSection(
-              title: 'BADGE',
-              icon: Icons.workspace_premium_rounded,
-              children: const [
-                _ProfileTile(icon: Icons.monetization_on_rounded, title: 'Millioner Badge'),
-                _ProfileTile(icon: Icons.sports_esports_rounded, title: 'Game Badge'),
-                _ProfileTile(icon: Icons.card_giftcard_rounded, title: 'Gift Badge'),
-                _ProfileTile(icon: Icons.meeting_room_rounded, title: 'Room Badge'),
-                _ProfileTile(icon: Icons.redeem_rounded, title: 'Receive Badge'),
-              ],
-            ),
           ],
         ),
       ),
@@ -329,7 +306,7 @@ class _ProfileSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(13, 13, 13, 10),
+      padding: const EdgeInsets.fromLTRB(16, 17, 16, 16),
       decoration: BoxDecoration(
         color: Colors.white, borderRadius: BorderRadius.circular(22),
         border: Border.all(color: const Color(0xFFE0E7F7)),
@@ -339,14 +316,14 @@ class _ProfileSection extends StatelessWidget {
         Row(children: [
           Container(width: 8, height: 28, decoration: BoxDecoration(
             color: gold, borderRadius: BorderRadius.circular(8))),
-          const SizedBox(width: 9),
-          Icon(icon, color: royalBlue, size: 21),
+          const SizedBox(width: 11),
+          Icon(icon, color: royalBlue, size: 25),
           const SizedBox(width: 7),
-          Text(title, style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          Text(title, style: const TextStyle(color: navy, fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const Spacer(),
           const Icon(Icons.chevron_right_rounded, color: gold),
         ]),
-        const SizedBox(height: 9),
+        const SizedBox(height: 13),
         ...children,
       ]),
     );
@@ -361,17 +338,17 @@ class _ProfileTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(top: 7),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      margin: const EdgeInsets.only(top: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 19),
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F8FF), borderRadius: BorderRadius.circular(14),
+        color: const Color(0xFFF6F8FF), borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFE6EBF8)),
       ),
       child: Row(children: [
-        Icon(icon, color: royalBlue, size: 21),
-        const SizedBox(width: 11),
-        Expanded(child: Text(title, style: const TextStyle(color: navy, fontWeight: FontWeight.w800))),
-        const Icon(Icons.lock_outline_rounded, color: Color(0xFF9AA5BD), size: 17),
+        Icon(icon, color: royalBlue, size: 28),
+        const SizedBox(width: 15),
+        Expanded(child: Text(title, style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w800))),
+        const Icon(Icons.chevron_right_rounded, color: Color(0xFF9AA5BD), size: 25),
       ]),
     );
   }
@@ -483,6 +460,30 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                 DropdownMenuItem(value: 'Saudi Arabia', child: Text('🇸🇦  Saudi Arabia')),
               ],
               onChanged: (value) { if (value != null) setState(() => _country = value); },
+            ),
+            const SizedBox(height: 22),
+            _ProfileSection(
+              title: 'CARD',
+              icon: Icons.style_rounded,
+              children: const [
+                _ProfileTile(icon: Icons.crop_portrait_rounded, title: 'Frames'),
+                _ProfileTile(icon: Icons.palette_rounded, title: 'Themes'),
+                _ProfileTile(icon: Icons.auto_awesome_rounded, title: 'Ornament'),
+                _ProfileTile(icon: Icons.login_rounded, title: 'Entry'),
+                _ProfileTile(icon: Icons.inventory_2_rounded, title: 'My Valley'),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _ProfileSection(
+              title: 'BADGE',
+              icon: Icons.workspace_premium_rounded,
+              children: const [
+                _ProfileTile(icon: Icons.monetization_on_rounded, title: 'Millioner Badge'),
+                _ProfileTile(icon: Icons.sports_esports_rounded, title: 'Game Badge'),
+                _ProfileTile(icon: Icons.card_giftcard_rounded, title: 'Gift Badge'),
+                _ProfileTile(icon: Icons.meeting_room_rounded, title: 'Room Badge'),
+                _ProfileTile(icon: Icons.redeem_rounded, title: 'Receive Badge'),
+              ],
             ),
             const SizedBox(height: 22),
             SizedBox(height: 52, child: ElevatedButton(
