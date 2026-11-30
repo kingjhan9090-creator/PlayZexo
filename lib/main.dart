@@ -888,7 +888,7 @@ class _GoldenIdCardState extends State<GoldenIdCard>
         ),
       );
     }
-}
+
 
 class _ProfileStat extends StatelessWidget {
   final String value, label;
