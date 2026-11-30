@@ -1,5 +1,5 @@
 
-name: Build PlayZexo APK
+name: playzexo
 
 on:
   workflow_dispatch:
@@ -28,19 +28,21 @@ jobs:
 
       - name: Generate Flutter project
         run: |
-          flutter create --platforms=android .
+          flutter create --platforms=android --project-name=playzexo --no-pub .
           git checkout -- lib/main.dart
+
+      - name: Show Android Package Name
+        run: |
+          grep -m 1 "applicationId" android/app/build.gradle.kts
 
       - name: Install dependencies
         run: flutter pub get
 
-        
       - name: Generate App Icons
         run: dart run flutter_launcher_icons
 
       - name: Generate Splash Screen
         run: dart run flutter_native_splash:create
-        
 
       - name: Build APK
         run: flutter build apk --release
