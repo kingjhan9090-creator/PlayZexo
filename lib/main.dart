@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -64,6 +67,7 @@ Future<void> createProfileIfMissing(User user) async {
     'bio': 'Welcome to my PlayZexo profile!',
     'gender': 'None',
     'country': 'United Arab Emirates',
+    'photoBase64': '',
     'createdAt': FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
   });
@@ -389,32 +393,273 @@ class _FutureAuthButton extends StatelessWidget {
 }
 
 const Map<String, String> countryCodes = {
-  'Afghanistan': 'AF', 'Albania': 'AL', 'Algeria': 'DZ',
-  'Argentina': 'AR', 'Australia': 'AU', 'Austria': 'AT',
-  'Bahrain': 'BH', 'Bangladesh': 'BD', 'Belgium': 'BE',
-  'Brazil': 'BR', 'Canada': 'CA', 'China': 'CN', 'Denmark': 'DK',
-  'Egypt': 'EG', 'Finland': 'FI', 'France': 'FR', 'Germany': 'DE',
-  'Greece': 'GR', 'India': 'IN', 'Indonesia': 'ID', 'Iran': 'IR',
-  'Iraq': 'IQ', 'Ireland': 'IE', 'Italy': 'IT', 'Japan': 'JP',
-  'Jordan': 'JO', 'Kenya': 'KE', 'Kuwait': 'KW', 'Lebanon': 'LB',
-  'Malaysia': 'MY', 'Maldives': 'MV', 'Mexico': 'MX', 'Nepal': 'NP',
-  'Netherlands': 'NL', 'New Zealand': 'NZ', 'Nigeria': 'NG',
-  'Norway': 'NO', 'Oman': 'OM', 'Pakistan': 'PK', 'Palestine': 'PS',
-  'Philippines': 'PH', 'Poland': 'PL', 'Portugal': 'PT', 'Qatar': 'QA',
-  'Russia': 'RU', 'Saudi Arabia': 'SA', 'Singapore': 'SG',
-  'Somalia': 'SO', 'South Africa': 'ZA', 'South Korea': 'KR',
-  'Spain': 'ES', 'Sri Lanka': 'LK', 'Sudan': 'SD', 'Sweden': 'SE',
-  'Switzerland': 'CH', 'Syria': 'SY', 'Thailand': 'TH', 'Türkiye': 'TR',
-  'Ukraine': 'UA', 'United Arab Emirates': 'AE', 'United Kingdom': 'GB',
-  'United States': 'US', 'Uzbekistan': 'UZ', 'Yemen': 'YE',
+  'Afghanistan': 'AF',
+  'Albania': 'AL',
+  'Algeria': 'DZ',
+  'American Samoa': 'AS',
+  'Andorra': 'AD',
+  'Angola': 'AO',
+  'Anguilla': 'AI',
+  'Antarctica': 'AQ',
+  'Antigua and Barbuda': 'AG',
+  'Argentina': 'AR',
+  'Armenia': 'AM',
+  'Aruba': 'AW',
+  'Australia': 'AU',
+  'Austria': 'AT',
+  'Azerbaijan': 'AZ',
+  'Bahamas': 'BS',
+  'Bahrain': 'BH',
+  'Bangladesh': 'BD',
+  'Barbados': 'BB',
+  'Belarus': 'BY',
+  'Belgium': 'BE',
+  'Belize': 'BZ',
+  'Benin': 'BJ',
+  'Bermuda': 'BM',
+  'Bhutan': 'BT',
+  'Bolivia': 'BO',
+  'Bonaire, Sint Eustatius and Saba': 'BQ',
+  'Bosnia and Herzegovina': 'BA',
+  'Botswana': 'BW',
+  'Bouvet Island': 'BV',
+  'Brazil': 'BR',
+  'British Indian Ocean Territory': 'IO',
+  'Brunei': 'BN',
+  'Brunei Darussalam': 'BN',
+  'Bulgaria': 'BG',
+  'Burkina Faso': 'BF',
+  'Burundi': 'BI',
+  'Cabo Verde': 'CV',
+  'Cambodia': 'KH',
+  'Cameroon': 'CM',
+  'Canada': 'CA',
+  'Cape Verde': 'CV',
+  'Cayman Islands': 'KY',
+  'Central African Republic': 'CF',
+  'Chad': 'TD',
+  'Chile': 'CL',
+  'China': 'CN',
+  'Christmas Island': 'CX',
+  'Cocos (Keeling) Islands': 'CC',
+  'Colombia': 'CO',
+  'Comoros': 'KM',
+  'Congo': 'CG',
+  'Congo, The Democratic Republic of the': 'CD',
+  'Cook Islands': 'CK',
+  'Costa Rica': 'CR',
+  'Croatia': 'HR',
+  'Cuba': 'CU',
+  'Curaçao': 'CW',
+  'Cyprus': 'CY',
+  'Czech Republic': 'CZ',
+  'Czechia': 'CZ',
+  "Côte d'Ivoire": 'CI',
+  'Denmark': 'DK',
+  'Djibouti': 'DJ',
+  'Dominica': 'DM',
+  'Dominican Republic': 'DO',
+  'East Timor': 'TL',
+  'Ecuador': 'EC',
+  'Egypt': 'EG',
+  'El Salvador': 'SV',
+  'Equatorial Guinea': 'GQ',
+  'Eritrea': 'ER',
+  'Estonia': 'EE',
+  'Eswatini': 'SZ',
+  'Ethiopia': 'ET',
+  'Falkland Islands (Malvinas)': 'FK',
+  'Faroe Islands': 'FO',
+  'Fiji': 'FJ',
+  'Finland': 'FI',
+  'France': 'FR',
+  'French Guiana': 'GF',
+  'French Polynesia': 'PF',
+  'French Southern Territories': 'TF',
+  'Gabon': 'GA',
+  'Gambia': 'GM',
+  'Georgia': 'GE',
+  'Germany': 'DE',
+  'Ghana': 'GH',
+  'Gibraltar': 'GI',
+  'Greece': 'GR',
+  'Greenland': 'GL',
+  'Grenada': 'GD',
+  'Guadeloupe': 'GP',
+  'Guam': 'GU',
+  'Guatemala': 'GT',
+  'Guernsey': 'GG',
+  'Guinea': 'GN',
+  'Guinea-Bissau': 'GW',
+  'Guyana': 'GY',
+  'Haiti': 'HT',
+  'Heard Island and McDonald Islands': 'HM',
+  'Holy See (Vatican City State)': 'VA',
+  'Honduras': 'HN',
+  'Hong Kong': 'HK',
+  'Hungary': 'HU',
+  'Iceland': 'IS',
+  'India': 'IN',
+  'Indonesia': 'ID',
+  'Iran': 'IR',
+  'Iraq': 'IQ',
+  'Ireland': 'IE',
+  'Isle of Man': 'IM',
+  'Israel': 'IL',
+  'Italy': 'IT',
+  'Ivory Coast': 'CI',
+  'Jamaica': 'JM',
+  'Japan': 'JP',
+  'Jersey': 'JE',
+  'Jordan': 'JO',
+  'Kazakhstan': 'KZ',
+  'Kenya': 'KE',
+  'Kiribati': 'KI',
+  'Kuwait': 'KW',
+  'Kyrgyzstan': 'KG',
+  'Laos': 'LA',
+  'Latvia': 'LV',
+  'Lebanon': 'LB',
+  'Lesotho': 'LS',
+  'Liberia': 'LR',
+  'Libya': 'LY',
+  'Liechtenstein': 'LI',
+  'Lithuania': 'LT',
+  'Luxembourg': 'LU',
+  'Macao': 'MO',
+  'Macedonia': 'MK',
+  'Madagascar': 'MG',
+  'Malawi': 'MW',
+  'Malaysia': 'MY',
+  'Maldives': 'MV',
+  'Mali': 'ML',
+  'Malta': 'MT',
+  'Marshall Islands': 'MH',
+  'Martinique': 'MQ',
+  'Mauritania': 'MR',
+  'Mauritius': 'MU',
+  'Mayotte': 'YT',
+  'Mexico': 'MX',
+  'Micronesia': 'FM',
+  'Micronesia, Federated States of': 'FM',
+  'Moldova': 'MD',
+  'Monaco': 'MC',
+  'Mongolia': 'MN',
+  'Montenegro': 'ME',
+  'Montserrat': 'MS',
+  'Morocco': 'MA',
+  'Mozambique': 'MZ',
+  'Myanmar': 'MM',
+  'Namibia': 'NA',
+  'Nauru': 'NR',
+  'Nepal': 'NP',
+  'Netherlands': 'NL',
+  'New Caledonia': 'NC',
+  'New Zealand': 'NZ',
+  'Nicaragua': 'NI',
+  'Niger': 'NE',
+  'Nigeria': 'NG',
+  'Niue': 'NU',
+  'Norfolk Island': 'NF',
+  'North Korea': 'KP',
+  'North Macedonia': 'MK',
+  'Northern Mariana Islands': 'MP',
+  'Norway': 'NO',
+  'Oman': 'OM',
+  'Pakistan': 'PK',
+  'Palau': 'PW',
+  'Palestine': 'PS',
+  'Palestine, State of': 'PS',
+  'Panama': 'PA',
+  'Papua New Guinea': 'PG',
+  'Paraguay': 'PY',
+  'Peru': 'PE',
+  'Philippines': 'PH',
+  'Pitcairn': 'PN',
+  'Poland': 'PL',
+  'Portugal': 'PT',
+  'Puerto Rico': 'PR',
+  'Qatar': 'QA',
+  'Romania': 'RO',
+  'Russia': 'RU',
+  'Russian Federation': 'RU',
+  'Rwanda': 'RW',
+  'Réunion': 'RE',
+  'Saint Barthélemy': 'BL',
+  'Saint Helena, Ascension and Tristan da Cunha': 'SH',
+  'Saint Kitts and Nevis': 'KN',
+  'Saint Lucia': 'LC',
+  'Saint Martin (French part)': 'MF',
+  'Saint Pierre and Miquelon': 'PM',
+  'Saint Vincent and the Grenadines': 'VC',
+  'Samoa': 'WS',
+  'San Marino': 'SM',
+  'Sao Tome and Principe': 'ST',
+  'Saudi Arabia': 'SA',
+  'Senegal': 'SN',
+  'Serbia': 'RS',
+  'Seychelles': 'SC',
+  'Sierra Leone': 'SL',
+  'Singapore': 'SG',
+  'Sint Maarten (Dutch part)': 'SX',
+  'Slovakia': 'SK',
+  'Slovenia': 'SI',
+  'Solomon Islands': 'SB',
+  'Somalia': 'SO',
+  'South Africa': 'ZA',
+  'South Georgia and the South Sandwich Islands': 'GS',
+  'South Korea': 'KR',
+  'South Sudan': 'SS',
+  'Spain': 'ES',
+  'Sri Lanka': 'LK',
+  'Sudan': 'SD',
+  'Suriname': 'SR',
+  'Svalbard and Jan Mayen': 'SJ',
+  'Swaziland': 'SZ',
+  'Sweden': 'SE',
+  'Switzerland': 'CH',
+  'Syria': 'SY',
+  'Taiwan': 'TW',
+  'Tajikistan': 'TJ',
+  'Tanzania': 'TZ',
+  'Thailand': 'TH',
+  'Timor-Leste': 'TL',
+  'Togo': 'TG',
+  'Tokelau': 'TK',
+  'Tonga': 'TO',
+  'Trinidad and Tobago': 'TT',
+  'Tunisia': 'TN',
+  'Turkmenistan': 'TM',
+  'Turks and Caicos Islands': 'TC',
+  'Tuvalu': 'TV',
+  'Türkiye': 'TR',
+  'Uganda': 'UG',
+  'Ukraine': 'UA',
+  'United Arab Emirates': 'AE',
+  'United Kingdom': 'GB',
+  'United States': 'US',
+  'United States Minor Outlying Islands': 'UM',
+  'Uruguay': 'UY',
+  'Uzbekistan': 'UZ',
+  'Vanuatu': 'VU',
+  'Venezuela': 'VE',
+  'Vietnam': 'VN',
+  'Virgin Islands, British': 'VG',
+  'Virgin Islands, U.S.': 'VI',
+  'Wallis and Futuna': 'WF',
+  'Western Sahara': 'EH',
+  'Yemen': 'YE',
+  'Zambia': 'ZM',
   'Zimbabwe': 'ZW',
+  'Åland Islands': 'AX'
 };
 
 String countryFlag(String country) {
   final code = countryCodes[country];
-  if (code == null) return '🌍';
+  if (code == null || code.length != 2) return '🌍';
   return String.fromCharCodes(
-      code.codeUnits.map((c) => 0x1F1E6 + c - 65));
+    code.codeUnits.map((c) => 0x1F1E6 + c - 65),
+  );
 }
 
 class HomePage extends StatefulWidget {
@@ -653,7 +898,6 @@ class ProfilePage extends StatefulWidget {
 }
 class _ProfilePageState extends State<ProfilePage> {
   late Future<Map<String, dynamic>> profileFuture;
-  File? localPhoto;
   String selectedCard = 'Royal Blue';
   String selectedFrame = 'Golden Frame';
   String selectedEntry = 'Entry 1';
@@ -694,7 +938,9 @@ class _ProfilePageState extends State<ProfilePage> {
         future: profileFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: Text('Loading profile...', style: TextStyle(color: navy)),
+            );
           }
           if (snapshot.hasError || !snapshot.hasData) {
             return Center(
@@ -710,6 +956,11 @@ class _ProfilePageState extends State<ProfilePage> {
           final country = d['country']?.toString() ?? 'United Arab Emirates';
           final id = d['userId'].toString();
           final isGolden = d['isGoldenId'] == true;
+          final photoBase64 = d['photoBase64']?.toString() ?? '';
+          MemoryImage? profileImage;
+          if (photoBase64.isNotEmpty) {
+            try { profileImage = MemoryImage(base64Decode(photoBase64)); } catch (_) {}
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Column(children: [
@@ -753,9 +1004,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: CircleAvatar(
                       radius: 54,
                       backgroundColor: const Color(0xFFEAF0FF),
-                      backgroundImage:
-                          localPhoto != null ? FileImage(localPhoto!) : null,
-                      child: localPhoto == null
+                      backgroundImage: profileImage,
+                      child: profileImage == null
                           ? const Icon(Icons.person_rounded,
                               size: 65, color: royalBlue)
                           : null,
@@ -784,8 +1034,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     if (gender == 'Male')
                       const Icon(Icons.male, color: royalBlue, size: 25),
                     if (gender == 'Female')
-                      const Icon(Icons.female,
-                          color: Color(0xFFE83E91), size: 25)
+                      const Icon(Icons.female, color: gold, size: 25)
                   ]),
                   const SizedBox(height: 12),
                   Text(bio,
@@ -881,14 +1130,13 @@ class _GoldenIdCardState extends State<GoldenIdCard>
                         color: Color(0xFF382300),
                         fontSize: 19,
                         fontWeight: FontWeight.w900,
-                  letterSpacing: 2)),
+                        letterSpacing: 2)),
               ]),
             ),
           ),
         ),
       );
-    }
-
+}
 
 class _ProfileStat extends StatelessWidget {
   final String value, label;
@@ -913,31 +1161,60 @@ class _ProfileStat extends StatelessWidget {
       );
 }
 
+
 class EditProfilePage extends StatefulWidget {
   final Map<String, dynamic> initialData;
   final VoidCallback onSaved;
-  const EditProfilePage(
-      {super.key, required this.initialData, required this.onSaved});
+
+  const EditProfilePage({
+    super.key,
+    required this.initialData,
+    required this.onSaved,
+  });
+
   @override
   State<EditProfilePage> createState() => _EditProfilePageState();
 }
+
 class _EditProfilePageState extends State<EditProfilePage> {
-  late final TextEditingController name, bio;
-  late String gender, country;
-  File? photo;
-  String card = 'Royal Blue', frame = 'Golden Frame', entry = 'Entry 1';
+  late final TextEditingController name;
+  late final TextEditingController bio;
+  late String gender;
+  late String country;
+
+  Uint8List? photoBytes;
+  String byline = 'Classic';
+  String frame = 'Golden Frame';
+  String theme = 'Royal';
+  String ornament = 'Classic';
+  String entry = 'Entry 1';
   final Set<String> chosenBadges = {};
   bool saving = false;
 
   @override
   void initState() {
     super.initState();
-    name = TextEditingController(text: widget.initialData['name']?.toString());
-    bio = TextEditingController(text: widget.initialData['bio']?.toString());
+    name = TextEditingController(
+      text: widget.initialData['name']?.toString() ?? '',
+    );
+    bio = TextEditingController(
+      text: widget.initialData['bio']?.toString() ?? '',
+    );
     gender = widget.initialData['gender']?.toString() ?? 'None';
     country = widget.initialData['country']?.toString() ??
         'United Arab Emirates';
+
+    final savedPhoto =
+        widget.initialData['photoBase64']?.toString() ?? '';
+    if (savedPhoto.isNotEmpty) {
+      try {
+        photoBytes = base64Decode(savedPhoto);
+      } catch (_) {
+        photoBytes = null;
+      }
+    }
   }
+
   @override
   void dispose() {
     name.dispose();
@@ -945,124 +1222,261 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
+  void showMessage(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(value)));
+  }
+
   Future<void> choosePhoto() async {
-    final picked =
-        await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 75);
-    if (picked != null && mounted) setState(() => photo = File(picked.path));
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
+    );
+    if (picked == null || !mounted) return;
+
+    final sourceBytes = await picked.readAsBytes();
+    if (!mounted) return;
+
+    final result = await Navigator.push<Uint8List>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhotoCropPage(imageBytes: sourceBytes),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() => photoBytes = result);
+    }
   }
 
   Future<void> save() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    if (name.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please enter your name.')));
+    if (user == null) {
+      showMessage('Please login again.');
       return;
     }
+    if (name.text.trim().isEmpty) {
+      showMessage('Please enter your name.');
+      return;
+    }
+
     setState(() => saving = true);
     try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
+      final data = <String, dynamic>{
         'name': name.text.trim(),
         'bio': bio.text.trim(),
         'gender': gender,
         'country': country,
-        'updatedAt': FieldValue.serverTimestamp()
-      });
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (photoBytes != null) {
+        final encoded = base64Encode(photoBytes!);
+        if (encoded.length > 450000) {
+          throw Exception(
+            'Photo is too large. Please choose another photo and crop it smaller.',
+          );
+        }
+        data['photoBase64'] = encoded;
+      }
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .update(data);
+
       widget.onSaved();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Profile save failed: $e')));
-      }
+      showMessage('Profile save failed: $e');
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
   Widget sectionTitle(String title) => Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 9),
-      child: Align(
+        padding: const EdgeInsets.only(top: 20, bottom: 9),
+        child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(title,
-              style: const TextStyle(
-                  color: navy, fontSize: 17, fontWeight: FontWeight.w900))));
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: navy,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      );
 
-  Widget choices(String title, List<String> options, String selected,
-      ValueChanged<String> onChange) {
+  Widget choices(
+    String title,
+    List<String> options,
+    String selected,
+    ValueChanged<String> onChange,
+  ) {
     sectionTitle(title);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: options.map((v) {
-        final active = selected == v;
+      children: options.map((value) {
+        final active = selected == value;
         return ChoiceChip(
-          label: Text(v),
+          label: Text(value),
           selected: active,
-          onSelected: (_) => setState(() => onChange(v)),
+          onSelected: (_) => setState(() => onChange(value)),
           selectedColor: const Color(0xFFDCE7FF),
           labelStyle: TextStyle(
-              color: active ? royalBlue : navy,
-              fontWeight: FontWeight.w700),
+            color: active ? royalBlue : navy,
+            fontWeight: FontWeight.w700,
+          ),
         );
       }).toList(),
     );
   }
 
+  Widget genderChoice(String value, IconData icon, Color iconColor) {
+    final active = gender == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => gender = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFEAF0FF) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: active ? royalBlue : const Color(0xFFDCE5FF),
+              width: active ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: iconColor, size: 28),
+              const SizedBox(height: 5),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: navy,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget yellowHeading(String title) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 23, bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: BoxDecoration(
+          color: gold,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: navy,
+            fontWeight: FontWeight.w900,
+            fontSize: 16,
+            letterSpacing: 1.2,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-            title: const Text('Edit Profile',
-                style: TextStyle(color: navy, fontWeight: FontWeight.w900)),
-            backgroundColor: Colors.white,
-            foregroundColor: navy),
+          title: const Text(
+            'Edit Profile',
+            style: TextStyle(color: navy, fontWeight: FontWeight.w900),
+          ),
+          backgroundColor: Colors.white,
+          foregroundColor: navy,
+        ),
         body: ListView(
           padding: const EdgeInsets.all(17),
           children: [
             Center(
-              child: Stack(children: [
-                CircleAvatar(
-                    radius: 55,
-                    backgroundColor: const Color(0xFFEAF0FF),
-                    backgroundImage: photo != null ? FileImage(photo!) : null,
-                    child: photo == null
-                        ? const Icon(Icons.person, size: 60, color: royalBlue)
-                        : null),
-                Positioned(
+              child: Stack(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: gold, width: 3),
+                    ),
+                    child: CircleAvatar(
+                      radius: 55,
+                      backgroundColor: const Color(0xFFEAF0FF),
+                      backgroundImage:
+                          photoBytes == null ? null : MemoryImage(photoBytes!),
+                      child: photoBytes == null
+                          ? const Icon(
+                              Icons.person,
+                              size: 60,
+                              color: royalBlue,
+                            )
+                          : null,
+                    ),
+                  ),
+                  Positioned(
                     right: 0,
                     bottom: 0,
                     child: IconButton.filled(
-                        onPressed: choosePhoto,
-                        icon: const Icon(Icons.camera_alt),
-                        style: IconButton.styleFrom(
-                            backgroundColor: royalBlue,
-                            foregroundColor: Colors.white)))
-              ]),
+                      onPressed: choosePhoto,
+                      icon: const Icon(Icons.camera_alt),
+                      style: IconButton.styleFrom(
+                        backgroundColor: royalBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             const Center(
-                child: Text('Profile photo preview only (not saved yet)',
-                    style: TextStyle(color: Colors.grey, fontSize: 11))),
+              child: Text(
+                'Tap the camera to select and crop your photo',
+                style: TextStyle(color: Colors.grey, fontSize: 11),
+              ),
+            ),
             sectionTitle('Name'),
             TextField(
-                controller: name,
-                decoration: const InputDecoration(
-                    border: OutlineInputBorder(), hintText: 'Your name')),
+              controller: name,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'Your name',
+              ),
+            ),
             sectionTitle('Bio'),
             TextField(
-                controller: bio,
-                maxLength: 300,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                    border: OutlineInputBorder(), hintText: 'Write your bio')),
+              controller: bio,
+              maxLength: 300,
+              minLines: 4,
+              maxLines: 6,
+              style: const TextStyle(fontSize: 16, color: navy),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'Write your bio',
+              ),
+            ),
             sectionTitle('Gender'),
-            DropdownButtonFormField<String>(
-              value: gender,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              items: ['None', 'Male', 'Female']
-                  .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                  .toList(),
-              onChanged: (v) => setState(() => gender = v ?? 'None'),
+            Row(
+              children: [
+                genderChoice('Male', Icons.male, royalBlue),
+                const SizedBox(width: 8),
+                genderChoice('Female', Icons.female, gold),
+                const SizedBox(width: 8),
+                genderChoice('None', Icons.remove_circle_outline, navy),
+              ],
             ),
             sectionTitle('Country'),
             DropdownButtonFormField<String>(
@@ -1070,59 +1484,272 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   ? country
                   : 'United Arab Emirates',
               isExpanded: true,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
               items: countryCodes.keys
-                  .map((v) => DropdownMenuItem(
-                      value: v, child: Text('${countryFlag(v)}  $v')))
+                  .map(
+                    (value) => DropdownMenuItem(
+                      value: value,
+                      child: Text('${countryFlag(value)}  $value'),
+                    ),
+                  )
                   .toList(),
-              onChanged: (v) =>
-                  setState(() => country = v ?? 'United Arab Emirates'),
+              onChanged: (value) {
+                if (value != null) setState(() => country = value);
+              },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 15),
             SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                    onPressed: saving ? null : save,
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: royalBlue,
-                        foregroundColor: Colors.white),
-                    child: saving
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text('SAVE CHANGES',
-                            style: TextStyle(fontWeight: FontWeight.w900)))),
-            choices('Profile Cards', ['Royal Blue', 'White Gold', 'Midnight'], card,
-                (v) => card = v),
-            choices('Profile Frames',
-                ['Golden Frame', 'Royal Frame', 'Diamond Frame'], frame,
-                (v) => frame = v),
-            choices('Ornament Entry Effects', ['Entry 1', 'Entry 2', 'Entry 3'],
-                entry, (v) => entry = v),
-            sectionTitle('Badges'),
-            ...[
-              'Millionaire Badge',
-              'Game Badge',
-              'Gift Badge',
-              'Room Badge',
-              'Money Badge'
-            ].map((b) => CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(b,
-                      style: const TextStyle(
-                          color: navy, fontWeight: FontWeight.w700)),
-                  value: chosenBadges.contains(b),
-                  activeColor: royalBlue,
-                  onChanged: (v) => setState(() {
-                    if (v == true) {
-                      chosenBadges.add(b);
+              height: 50,
+              child: ElevatedButton(
+                onPressed: saving ? null : save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: royalBlue,
+                  foregroundColor: Colors.white,
+                ),
+                child: saving
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text(
+                        'SAVE CHANGES',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+              ),
+            ),
+            yellowHeading('CARD'),
+            choices(
+              'Byline',
+              ['Classic', 'Royal', 'Premium', 'Legend'],
+              byline,
+              (value) => byline = value,
+            ),
+            choices(
+              'Frame',
+              ['Golden Frame', 'Royal Frame', 'Diamond Frame'],
+              frame,
+              (value) => frame = value,
+            ),
+            choices(
+              'Themes',
+              ['Royal', 'Ocean', 'Midnight', 'Golden'],
+              theme,
+              (value) => theme = value,
+            ),
+            choices(
+              'Ornament',
+              ['Classic', 'Royal Ornament', 'Diamond Ornament'],
+              ornament,
+              (value) => ornament = value,
+            ),
+            sectionTitle('Entry'),
+            Wrap(
+              spacing: 18,
+              children: List.generate(3, (index) {
+                final value = 'Entry ${index + 1}';
+                final active = entry == value;
+                return GestureDetector(
+                  onTap: () => setState(() => entry = value),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        color: active ? royalBlue : const Color(0xFF8993A8),
+                        size: 30,
+                      ),
+                      Text(
+                        value,
+                        style: TextStyle(
+                          color: active ? royalBlue : navy,
+                          fontWeight: FontWeight.w800,
+                          decoration: active
+                              ? TextDecoration.underline
+                              : TextDecoration.none,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ),
+            yellowHeading('BADGE'),
+            ...['Millionaire', 'Gift', 'Money', 'Game', 'Room'].map(
+              (value) => CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  value,
+                  style: const TextStyle(
+                    color: navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                value: chosenBadges.contains(value),
+                activeColor: royalBlue,
+                onChanged: (checked) {
+                  setState(() {
+                    if (checked == true) {
+                      chosenBadges.add(value);
                     } else {
-                      chosenBadges.remove(b);
+                      chosenBadges.remove(value);
                     }
-                  }),
-                )),
+                  });
+                },
+              ),
+            ),
             const SizedBox(height: 18),
             const Text(
-                'Cards, frames, entry effects and badges are selectable previews for now. Their permanent saving will be connected later.',
-                style: TextStyle(color: Color(0xFF68738C), fontSize: 12))
+              'CARD and BADGE selections are previews only. Permanent saving and profile effects will be connected later.',
+              style: TextStyle(color: Color(0xFF68738C), fontSize: 12),
+            ),
+          ],
+        ),
+      );
+}
+
+class PhotoCropPage extends StatefulWidget {
+  final Uint8List imageBytes;
+
+  const PhotoCropPage({super.key, required this.imageBytes});
+
+  @override
+  State<PhotoCropPage> createState() => _PhotoCropPageState();
+}
+
+class _PhotoCropPageState extends State<PhotoCropPage> {
+  final GlobalKey cropKey = GlobalKey();
+  final TransformationController transformController =
+      TransformationController();
+  bool processing = false;
+
+  @override
+  void dispose() {
+    transformController.dispose();
+    super.dispose();
+  }
+
+  Future<void> done() async {
+    if (processing) return;
+    setState(() => processing = true);
+
+    try {
+      final boundary =
+          cropKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final captured = await boundary.toImage(pixelRatio: 1.5);
+      final png = await captured.toByteData(format: ui.ImageByteFormat.png);
+      captured.dispose();
+
+      if (png == null) throw Exception('Could not crop photo.');
+
+      final raw = png.buffer.asUint8List();
+      Uint8List? compressed;
+      for (final width in [280, 240, 200, 160]) {
+        final codec = await ui.instantiateImageCodec(
+          raw,
+          targetWidth: width,
+          targetHeight: width,
+        );
+        final frame = await codec.getNextFrame();
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        frame.image.dispose();
+        codec.dispose();
+        if (data == null) continue;
+        compressed = data.buffer.asUint8List();
+        if (base64Encode(compressed).length <= 450000) break;
+      }
+
+      if (compressed == null ||
+          base64Encode(compressed).length > 450000) {
+        throw Exception('Photo is still too large. Please choose another.');
+      }
+
+      if (mounted) Navigator.pop(context, compressed);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Crop failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => processing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          title: const Text('Crop Profile Photo'),
+          leading: TextButton(
+            onPressed: processing ? null : () => Navigator.pop(context),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: processing ? null : done,
+              child: processing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        color: gold,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text(
+                      'Done',
+                      style: TextStyle(
+                        color: gold,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            const SizedBox(height: 18),
+            const Text(
+              'Drag the photo and use pinch zoom to choose the visible area.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white),
+            ),
+            const SizedBox(height: 24),
+            Expanded(
+              child: Center(
+                child: RepaintBoundary(
+                  key: cropKey,
+                  child: ClipOval(
+                    child: SizedBox(
+                      width: 280,
+                      height: 280,
+                      child: InteractiveViewer(
+                        transformationController: transformController,
+                        minScale: 0.7,
+                        maxScale: 4,
+                        boundaryMargin: const EdgeInsets.all(300),
+                        child: Image.memory(
+                          widget.imageBytes,
+                          width: 360,
+                          height: 360,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.all(22),
+              child: Text(
+                'Cancel returns to Edit Profile. Tap the camera again to choose another photo.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
           ],
         ),
       );
@@ -1170,9 +1797,20 @@ class SettingsPage extends StatelessWidget {
                 subtitle: 'Sign out from this device',
                 icon: Icons.logout_rounded,
                 onTap: () async {
-                  final yes = await confirm(context, 'Logout',
-                      'Do you want to log out of PlayZexo?');
-                  if (yes == true) await FirebaseAuth.instance.signOut();
+                  final yes = await confirm(
+                    context,
+                    'Logout',
+                    'Do you want to log out of PlayZexo?',
+                  );
+                  if (yes != true) return;
+                  await FirebaseAuth.instance.signOut();
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => const LoginSignupPage(),
+                    ),
+                    (route) => false,
+                  );
                 }),
             _SettingsTile(
                 title: 'Delete Account',
