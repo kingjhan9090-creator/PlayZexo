@@ -1,54 +1,42 @@
 
 name: playzexo
+description: PlayZexo social entertainment app
+publish_to: 'none'
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+version: 1.0.0+1
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+environment:
+  sdk: '^3.14.0'
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.6
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+flutter:
+  uses-material-design: true
 
-      - name: Generate Flutter project
-        run: |
-          flutter create --platforms=android .
-          git checkout -- lib/main.dart
+  assets:
+    - playzexo_logo-1.png
+    - welcome_banner-1.png
+    - PlayZexo Crown Gaming Emblem.png
 
-      - name: Show Android Package Name
-        run: |
-          grep -m 1 "applicationId" android/app/build.gradle
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "PlayZexo Crown Gaming Emblem.png"
+  min_sdk_android: 21
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate App Icons
-        run: dart run flutter_launcher_icons
-
-      - name: Generate Splash Screen
-        run: dart run flutter_native_splash:create
-
-      - name: Build APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PlayZexo-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+flutter_native_splash:
+  color: "#07164B"
+  image: "PlayZexo Crown Gaming Emblem.png"
+  android: true
+  ios: false
+  fullscreen: true
