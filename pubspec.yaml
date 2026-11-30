@@ -29,6 +29,6 @@ flutter:
 
 flutter_launcher_icons:
   android: true
-  ios: true
+  ios: false
   image_path: "PlayZexo Crown Gaming Emblem.png"
   min_sdk_android: 21
