@@ -137,6 +137,433 @@ class _StartupPageState extends State<StartupPage> {
   }
 }
 
+
+// PROFILE PAGE
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  String _name = 'PlayZexo User';
+  String _bio = 'Welcome to my PlayZexo profile!';
+  String _gender = 'None';
+  String _country = 'United Arab Emirates';
+  DateTime? _dateOfBirth;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Text('My Profile', style: TextStyle(
+                  color: navy, fontSize: 25, fontWeight: FontWeight.w900)),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _openEditProfile,
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  label: const Text('Edit Profile'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: royalBlue,
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(27),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+                boxShadow: [BoxShadow(
+                  color: navy.withValues(alpha: .08),
+                  blurRadius: 18, offset: const Offset(0, 7))],
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: gold, width: 3),
+                    ),
+                    child: const CircleAvatar(
+                      radius: 54,
+                      backgroundColor: Color(0xFFEAF0FF),
+                      child: Icon(Icons.person_rounded, size: 65, color: royalBlue),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(_name, style: const TextStyle(
+                    color: navy, fontSize: 22, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 5),
+                  const Text('ID: 123456', style: TextStyle(
+                    color: royalBlue, fontSize: 14, fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2)),
+                  const SizedBox(height: 12),
+                  Text(_bio, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFF66718A), fontSize: 14)),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: const [
+                      _ProfileStat(value: '0', label: 'Followers', icon: Icons.people_alt_rounded),
+                      _ProfileStat(value: '0', label: 'Following', icon: Icons.person_add_alt_1_rounded),
+                      _ProfileStat(value: '0', label: 'Visitors', icon: Icons.visibility_rounded),
+                      _ProfileStat(value: '0', label: 'Gifts', icon: Icons.card_giftcard_rounded),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_country == 'United Arab Emirates')
+                        const Text('🇦🇪', style: TextStyle(fontSize: 22)),
+                      if (_country == 'United States')
+                        const Text('🇺🇸', style: TextStyle(fontSize: 22)),
+                      if (_country == 'United Kingdom')
+                        const Text('🇬🇧', style: TextStyle(fontSize: 22)),
+                      if (_country == 'Pakistan')
+                        const Text('🇵🇰', style: TextStyle(fontSize: 22)),
+                      if (_country == 'India')
+                        const Text('🇮🇳', style: TextStyle(fontSize: 22)),
+                      if (_country == 'Saudi Arabia')
+                        const Text('🇸🇦', style: TextStyle(fontSize: 22)),
+                      if (_gender == 'Male')
+                        const Icon(Icons.male_rounded, color: royalBlue, size: 23),
+                      if (_gender == 'Female')
+                        const Icon(Icons.female_rounded, color: Color(0xFFE83E91), size: 23),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            _ProfileSection(
+              title: 'CARD',
+              icon: Icons.style_rounded,
+              children: const [
+                _ProfileTile(icon: Icons.crop_portrait_rounded, title: 'Frames'),
+                _ProfileTile(icon: Icons.palette_rounded, title: 'Themes'),
+                _ProfileTile(icon: Icons.auto_awesome_rounded, title: 'Ornament'),
+                _ProfileTile(icon: Icons.login_rounded, title: 'Entry'),
+                _ProfileTile(icon: Icons.inventory_2_rounded, title: 'My Valley'),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _ProfileSection(
+              title: 'BADGE',
+              icon: Icons.workspace_premium_rounded,
+              children: const [
+                _ProfileTile(icon: Icons.monetization_on_rounded, title: 'Millioner Badge'),
+                _ProfileTile(icon: Icons.sports_esports_rounded, title: 'Game Badge'),
+                _ProfileTile(icon: Icons.card_giftcard_rounded, title: 'Gift Badge'),
+                _ProfileTile(icon: Icons.meeting_room_rounded, title: 'Room Badge'),
+                _ProfileTile(icon: Icons.redeem_rounded, title: 'Receive Badge'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openEditProfile() async {
+    final result = await Navigator.push<_ProfileEditResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _EditProfilePage(
+          name: _name, bio: _bio, gender: _gender,
+          country: _country, dateOfBirth: _dateOfBirth,
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() {
+        _name = result.name;
+        _bio = result.bio;
+        _gender = result.gender;
+        _country = result.country;
+        _dateOfBirth = result.dateOfBirth;
+      });
+    }
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  final String value;
+  final String label;
+  final IconData icon;
+  const _ProfileStat({required this.value, required this.label, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(children: [
+        Icon(icon, color: royalBlue, size: 21),
+        const SizedBox(height: 5),
+        Text(value, style: const TextStyle(color: navy, fontSize: 17, fontWeight: FontWeight.w900)),
+        Text(label, textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF68738C), fontSize: 10, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+}
+
+class _ProfileSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  const _ProfileSection({required this.title, required this.icon, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 10),
+      decoration: BoxDecoration(
+        color: Colors.white, borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE0E7F7)),
+        boxShadow: [BoxShadow(color: navy.withValues(alpha: .06), blurRadius: 12, offset: const Offset(0, 4))],
+      ),
+      child: Column(children: [
+        Row(children: [
+          Container(width: 8, height: 28, decoration: BoxDecoration(
+            color: gold, borderRadius: BorderRadius.circular(8))),
+          const SizedBox(width: 9),
+          Icon(icon, color: royalBlue, size: 21),
+          const SizedBox(width: 7),
+          Text(title, style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Spacer(),
+          const Icon(Icons.chevron_right_rounded, color: gold),
+        ]),
+        const SizedBox(height: 9),
+        ...children,
+      ]),
+    );
+  }
+}
+
+class _ProfileTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  const _ProfileTile({required this.icon, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6F8FF), borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE6EBF8)),
+      ),
+      child: Row(children: [
+        Icon(icon, color: royalBlue, size: 21),
+        const SizedBox(width: 11),
+        Expanded(child: Text(title, style: const TextStyle(color: navy, fontWeight: FontWeight.w800))),
+        const Icon(Icons.lock_outline_rounded, color: Color(0xFF9AA5BD), size: 17),
+      ]),
+    );
+  }
+}
+
+class _ProfileEditResult {
+  final String name, bio, gender, country;
+  final DateTime? dateOfBirth;
+  const _ProfileEditResult({
+    required this.name, required this.bio, required this.gender,
+    required this.country, required this.dateOfBirth,
+  });
+}
+
+class _EditProfilePage extends StatefulWidget {
+  final String name, bio, gender, country;
+  final DateTime? dateOfBirth;
+  const _EditProfilePage({
+    required this.name, required this.bio, required this.gender,
+    required this.country, required this.dateOfBirth,
+  });
+
+  @override
+  State<_EditProfilePage> createState() => _EditProfilePageState();
+}
+
+class _EditProfilePageState extends State<_EditProfilePage> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _bioController;
+  late String _gender;
+  late String _country;
+  DateTime? _dob;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.name);
+    _bioController = TextEditingController(text: widget.bio);
+    _gender = widget.gender;
+    _country = widget.country;
+    _dob = widget.dateOfBirth;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _bioController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pageColor,
+      appBar: AppBar(
+        backgroundColor: pageColor, foregroundColor: navy, elevation: 0,
+        title: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.w900)),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 25),
+          children: [
+            Center(
+              child: Column(children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: gold, width: 3)),
+                  child: const CircleAvatar(radius: 45, backgroundColor: Color(0xFFEAF0FF),
+                    child: Icon(Icons.person_rounded, size: 55, color: royalBlue)),
+                ),
+                TextButton.icon(
+                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('DP picker will be connected in the next step.'))),
+                  icon: const Icon(Icons.camera_alt_rounded), label: const Text('Change DP'),
+                ),
+              ]),
+            ),
+            _editLabel('Change Name'),
+            TextField(controller: _nameController,
+              decoration: _inputDecoration('Enter at least 20 characters')),
+            _editLabel('Bio'),
+            TextField(controller: _bioController, maxLength: 200, minLines: 3, maxLines: 4,
+              decoration: _inputDecoration('Write your bio (up to 200 characters)')),
+            _editLabel('Date of Birth'),
+            OutlinedButton.icon(
+              onPressed: _pickDate, icon: const Icon(Icons.calendar_month_rounded),
+              label: Text(_dob == null ? 'Select date of birth' : '${_dob!.day}/${_dob!.month}/${_dob!.year}'),
+              style: OutlinedButton.styleFrom(foregroundColor: royalBlue, side: const BorderSide(color: royalBlue),
+                padding: const EdgeInsets.symmetric(vertical: 14)),
+            ),
+            _editLabel('Gender'),
+            Row(children: [
+              _genderButton('Male', Icons.male_rounded, royalBlue),
+              const SizedBox(width: 8),
+              _genderButton('Female', Icons.female_rounded, const Color(0xFFE83E91)),
+              const SizedBox(width: 8),
+              _genderButton('None', Icons.remove_circle_outline_rounded, const Color(0xFF75819A)),
+            ]),
+            _editLabel('Country'),
+            DropdownButtonFormField<String>(
+              value: _country,
+              decoration: _inputDecoration('Select country'),
+              items: const [
+                DropdownMenuItem(value: 'United Arab Emirates', child: Text('🇦🇪  United Arab Emirates')),
+                DropdownMenuItem(value: 'Pakistan', child: Text('🇵🇰  Pakistan')),
+                DropdownMenuItem(value: 'United States', child: Text('🇺🇸  United States')),
+                DropdownMenuItem(value: 'United Kingdom', child: Text('🇬🇧  United Kingdom')),
+                DropdownMenuItem(value: 'India', child: Text('🇮🇳  India')),
+                DropdownMenuItem(value: 'Saudi Arabia', child: Text('🇸🇦  Saudi Arabia')),
+              ],
+              onChanged: (value) { if (value != null) setState(() => _country = value); },
+            ),
+            const SizedBox(height: 22),
+            SizedBox(height: 52, child: ElevatedButton(
+              onPressed: _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: royalBlue, foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                elevation: 3,
+              ),
+              child: const Text('SAVE CHANGES', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+            )),
+            const SizedBox(height: 10),
+            const Text('Name-change limits and profile saving across devices require a connected account/database.',
+              textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF78839A), fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _editLabel(String text) => Padding(
+    padding: const EdgeInsets.only(top: 17, bottom: 8),
+    child: Text(text, style: const TextStyle(color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
+  );
+
+  InputDecoration _inputDecoration(String hint) => InputDecoration(
+    hintText: hint, filled: true, fillColor: Colors.white,
+    counterStyle: const TextStyle(color: royalBlue),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE4F6))),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE4F6))),
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: royalBlue, width: 1.5)),
+  );
+
+  Widget _genderButton(String value, IconData icon, Color color) {
+    final selected = _gender == value;
+    return Expanded(child: InkWell(
+      onTap: () => setState(() => _gender = value),
+      borderRadius: BorderRadius.circular(13),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: .10) : Colors.white,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: selected ? color : const Color(0xFFDCE4F6), width: selected ? 1.7 : 1),
+        ),
+        child: Column(children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 4),
+          Text(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800)),
+        ]),
+      ),
+    ));
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context, initialDate: _dob ?? DateTime(now.year - 18),
+      firstDate: DateTime(1900), lastDate: now,
+    );
+    if (picked != null) setState(() => _dob = picked);
+  }
+
+  void _save() {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
+      return;
+    }
+    if (name.length < 20) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name must contain at least 20 characters.')));
+      return;
+    }
+    Navigator.pop(context, _ProfileEditResult(
+      name: name, bio: _bioController.text.trim(), gender: _gender,
+      country: _country, dateOfBirth: _dob,
+    ));
+  }
+}
+
 // HOME PAGE
 
 class HomePage extends StatefulWidget {
@@ -189,16 +616,18 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: selectedIndex == 0
             ? _buildHome()
-            : Center(
-                child: Text(
-                  pages[selectedIndex],
-                  style: const TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.bold,
-                    color: navy,
+            : selectedIndex == 5
+                ? const ProfilePage()
+                : Center(
+                    child: Text(
+                      pages[selectedIndex],
+                      style: const TextStyle(
+                        fontSize: 27,
+                        fontWeight: FontWeight.bold,
+                        color: navy,
+                      ),
+                    ),
                   ),
-                ),
-              ),
       ),
       bottomNavigationBar: _buildBottomNavigation(),
     );
