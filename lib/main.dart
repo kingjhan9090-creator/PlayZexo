@@ -46,11 +46,17 @@ Future<Map<String, dynamic>> assignPlayZexoId(User user) async {
     if (response.statusCode != 200 || decoded['success'] != true) {
       throw Exception(decoded['error']?.toString() ?? 'ID assignment failed.');
     }
-    final id = decoded['userId']?.toString();
-    if (id == null || id.isEmpty) {
-      throw Exception('PlayZexo ID was not received.');
+    final id = decoded['userId']?.toString() ?? '';
+    final isGolden = decoded['isGoldenId'] == true;
+    final validId = isGolden
+        ? RegExp(r'^\d{5}$').hasMatch(id)
+        : RegExp(r'^\d{10}$').hasMatch(id);
+    if (!validId) {
+      throw Exception(
+        'ID server ne ghalat format bheja. Normal PlayZexo ID exactly 10 digits honi chahiye.',
+      );
     }
-    return {'userId': id, 'isGoldenId': decoded['isGoldenId'] == true};
+    return {'userId': id, 'isGoldenId': isGolden};
   } finally {
     client.close(force: true);
   }
@@ -84,7 +90,7 @@ class PlayZexoApp extends StatelessWidget {
           scaffoldBackgroundColor: pageColor,
           colorScheme: ColorScheme.fromSeed(seedColor: royalBlue),
         ),
-        home: const StartupPage(),
+        home: const AuthGate(),
       );
 }
 
@@ -220,8 +226,9 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
               email: mail, password: password.text);
       final user = credential.user;
       if (user == null) throw Exception('Account could not be created.');
-      await assignPlayZexoId(user);
+      // Create the Firestore profile even if the ID service needs repair.
       await createProfileIfMissing(user);
+      await assignPlayZexoId(user);
     } on FirebaseAuthException catch (e) {
       final text = switch (e.code) {
         'email-already-in-use' => 'This email is already registered.',
@@ -896,171 +903,229 @@ class ProfilePage extends StatefulWidget {
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
+
 class _ProfilePageState extends State<ProfilePage> {
-  late Future<Map<String, dynamic>> profileFuture;
+  Map<String, dynamic> profile = {};
+  bool profileLoaded = false;
+  bool profileError = false;
   String selectedCard = 'Royal Blue';
   String selectedFrame = 'Golden Frame';
   String selectedEntry = 'Entry 1';
   final Map<String, bool> badges = {
-    'Millionaire Badge': false,
-    'Game Badge': false,
-    'Gift Badge': false,
-    'Room Badge': false,
-    'Money Badge': false
+    'Millionaire': false,
+    'Gifting': false,
+    'Gaming': false,
+    'Room': false,
+    'Money': false,
   };
 
   @override
   void initState() {
     super.initState();
-    profileFuture = loadProfile();
-  }
-
-  Future<Map<String, dynamic>> loadProfile() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw Exception('User is not logged in.');
-    final id = await assignPlayZexoId(user);
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
-    if (!doc.exists) throw Exception('Profile not found.');
-    return {
-      ...?doc.data(),
-      'userId': id['userId'],
-      'isGoldenId': id['isGoldenId']
+    profile = {
+      'name': user?.displayName ?? 'PlayZexo User',
+      'bio': '',
+      'gender': 'None',
+      'country': 'United Arab Emirates',
+      'userId': '—',
+      'isGoldenId': false,
+      'photoBase64': '',
     };
+    // Load profile in the background. The page itself is displayed immediately.
+    loadProfile();
   }
 
-  void refresh() => setState(() => profileFuture = loadProfile());
+  Future<void> loadProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final results = await Future.wait([
+        assignPlayZexoId(user),
+        FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+      ]);
+      final idData = results[0] as Map<String, dynamic>;
+      final doc = results[1] as DocumentSnapshot<Map<String, dynamic>>;
+      final updated = <String, dynamic>{
+        ...?doc.data(),
+        'userId': idData['userId'],
+        'isGoldenId': idData['isGoldenId'],
+      };
+      if (!mounted) return;
+      setState(() {
+        profile = {...profile, ...updated};
+        profileLoaded = true;
+        profileError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        profileLoaded = true;
+        profileError = true;
+      });
+    }
+  }
+
+  void refresh() {
+    setState(() {
+      profileLoaded = false;
+      profileError = false;
+    });
+    loadProfile();
+  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
-        future: profileFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: Text('Loading profile...', style: TextStyle(color: navy)),
-            );
-          }
-          if (snapshot.hasError || !snapshot.hasData) {
-            return Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Could not load your profile.'),
-              ElevatedButton(onPressed: refresh, child: const Text('Retry'))
-            ]));
-          }
-          final d = snapshot.data!;
-          final name = d['name']?.toString() ?? 'PlayZexo User';
-          final bio = d['bio']?.toString() ?? '';
-          final gender = d['gender']?.toString() ?? 'None';
-          final country = d['country']?.toString() ?? 'United Arab Emirates';
-          final id = d['userId'].toString();
-          final isGolden = d['isGoldenId'] == true;
-          final photoBase64 = d['photoBase64']?.toString() ?? '';
-          MemoryImage? profileImage;
-          if (photoBase64.isNotEmpty) {
-            try { profileImage = MemoryImage(base64Decode(photoBase64)); } catch (_) {}
-          }
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Column(children: [
-              Row(children: [
-                const Text('My Profile',
-                    style: TextStyle(
-                        color: navy, fontSize: 25, fontWeight: FontWeight.w900)),
-                const Spacer(),
-                IconButton(
-                    tooltip: 'Edit Profile',
-                    onPressed: () async {
-                      await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => EditProfilePage(
-                                  initialData: d,
-                                  onSaved: refresh)));
-                      refresh();
-                    },
-                    icon: const Icon(Icons.edit_rounded, color: royalBlue))
-              ]),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(27),
-                    border: Border.all(color: const Color(0xFFDCE5FF)),
-                    boxShadow: [
-                      BoxShadow(
-                          color: navy.withValues(alpha: .08),
-                          blurRadius: 18,
-                          offset: const Offset(0, 7))
-                    ]),
-                child: Column(children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: gold, width: 3)),
-                    child: CircleAvatar(
-                      radius: 54,
-                      backgroundColor: const Color(0xFFEAF0FF),
-                      backgroundImage: profileImage,
-                      child: profileImage == null
-                          ? const Icon(Icons.person_rounded,
-                              size: 65, color: royalBlue)
-                          : null,
-                    ),
+  Widget build(BuildContext context) {
+    final d = profile;
+    final name = d['name']?.toString() ?? 'PlayZexo User';
+    final bio = d['bio']?.toString() ?? '';
+    final gender = d['gender']?.toString() ?? 'None';
+    final country = d['country']?.toString() ?? 'United Arab Emirates';
+    final id = d['userId']?.toString() ?? '—';
+    final isGolden = d['isGoldenId'] == true;
+    final photoBase64 = d['photoBase64']?.toString() ?? '';
+    MemoryImage? profileImage;
+    if (photoBase64.isNotEmpty) {
+      try {
+        profileImage = MemoryImage(base64Decode(photoBase64));
+      } catch (_) {}
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      child: Column(children: [
+        Row(children: [
+          const Text('My Profile',
+              style: TextStyle(
+                  color: navy, fontSize: 25, fontWeight: FontWeight.w900)),
+          const Spacer(),
+          if (profileError)
+            IconButton(
+              tooltip: 'Retry profile loading',
+              onPressed: refresh,
+              icon: const Icon(Icons.refresh_rounded, color: royalBlue),
+            ),
+          IconButton(
+            tooltip: 'Edit Profile',
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EditProfilePage(
+                    initialData: d,
+                    onSaved: refresh,
                   ),
-                  const SizedBox(height: 12),
-                  Text(name,
-                      style: const TextStyle(
-                          color: navy,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 8),
-                  if (isGolden)
-                    GoldenIdCard(userId: id)
-                  else
-                    Text('ID: $id',
-                        style: const TextStyle(
-                            color: royalBlue,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.2)),
-                  const SizedBox(height: 10),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text(countryFlag(country),
-                        style: const TextStyle(fontSize: 23)),
-                    if (gender == 'Male')
-                      const Icon(Icons.male, color: royalBlue, size: 25),
-                    if (gender == 'Female')
-                      const Icon(Icons.female, color: gold, size: 25)
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(bio,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Color(0xFF66718A), fontSize: 14)),
-                  const SizedBox(height: 20),
-                  const Row(children: [
-                    _ProfileStat(value: '0', label: 'Followers',
-                        icon: Icons.people_alt_rounded),
-                    _ProfileStat(value: '0', label: 'Following',
-                        icon: Icons.person_add_alt_1_rounded),
-                    _ProfileStat(value: '0', label: 'Visitors',
-                        icon: Icons.visibility_rounded),
-                    _ProfileStat(value: '0', label: 'Gifts',
-                        icon: Icons.card_giftcard_rounded)
-                  ])
-                ]),
+                ),
+              );
+              refresh();
+            },
+            icon: const Icon(Icons.edit_rounded, color: royalBlue),
+          ),
+        ]),
+        if (profileError)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF7E5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Profile details abhi load nahi huin. Page use kar sakte hain; refresh icon se dobara try karein.',
+              style: TextStyle(color: navy, fontSize: 12),
+            ),
+          ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(27),
+            border: Border.all(color: const Color(0xFFDCE5FF)),
+            boxShadow: [
+              BoxShadow(
+                color: navy.withValues(alpha: .08),
+                blurRadius: 18,
+                offset: const Offset(0, 7),
               ),
-              const SizedBox(height: 15),
-              Text('Profile Card: $selectedCard   •   $selectedFrame',
-                  style: const TextStyle(color: navy, fontSize: 12))
+            ],
+          ),
+          child: Column(children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: gold, width: 3),
+              ),
+              child: CircleAvatar(
+                radius: 54,
+                backgroundColor: const Color(0xFFEAF0FF),
+                backgroundImage: profileImage,
+                child: profileImage == null
+                    ? const Icon(Icons.person_rounded,
+                        size: 65, color: royalBlue)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(name,
+                style: const TextStyle(
+                    color: navy, fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            if (id != '—' && isGolden)
+              GoldenIdCard(userId: id)
+            else
+              Text(
+                id == '—' ? 'PlayZexo ID loading…' : 'ID: $id',
+                style: const TextStyle(
+                  color: royalBlue,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(countryFlag(country),
+                  style: const TextStyle(fontSize: 23)),
+              if (gender == 'Male')
+                const Icon(Icons.male, color: royalBlue, size: 25),
+              if (gender == 'Female')
+                const Icon(Icons.female, color: gold, size: 25),
             ]),
-          );
-        },
-      );
+            const SizedBox(height: 12),
+            Text(bio,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: Color(0xFF66718A), fontSize: 14)),
+            const SizedBox(height: 20),
+            const Row(children: [
+              _ProfileStat(
+                  value: '0',
+                  label: 'Followers',
+                  icon: Icons.people_alt_rounded),
+              _ProfileStat(
+                  value: '0',
+                  label: 'Following',
+                  icon: Icons.person_add_alt_1_rounded),
+              _ProfileStat(
+                  value: '0',
+                  label: 'Visitors',
+                  icon: Icons.visibility_rounded),
+              _ProfileStat(
+                  value: '0',
+                  label: 'Gifts',
+                  icon: Icons.card_giftcard_rounded),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 15),
+        Text('Profile Card: $selectedCard   •   $selectedFrame',
+            style: const TextStyle(color: navy, fontSize: 12)),
+      ]),
+    );
+  }
 }
 
 class GoldenIdCard extends StatefulWidget {
@@ -1187,6 +1252,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   String frame = 'Golden Frame';
   String theme = 'Royal';
   String ornament = 'Classic';
+  String party = 'Party Classic';
   String entry = 'Entry 1';
   final Set<String> chosenBadges = {};
   bool saving = false;
@@ -1318,23 +1384,73 @@ class _EditProfilePageState extends State<EditProfilePage> {
     String selected,
     ValueChanged<String> onChange,
   ) {
-    sectionTitle(title);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: options.map((value) {
-        final active = selected == value;
-        return ChoiceChip(
-          label: Text(value),
-          selected: active,
-          onSelected: (_) => setState(() => onChange(value)),
-          selectedColor: const Color(0xFFDCE7FF),
-          labelStyle: TextStyle(
-            color: active ? royalBlue : navy,
-            fontWeight: FontWeight.w700,
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDCE5FF)),
+        boxShadow: [
+          BoxShadow(
+            color: navy.withValues(alpha: .05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
-        );
-      }).toList(),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.map((value) {
+              final active = selected == value;
+              return ChoiceChip(
+                label: Text(value),
+                selected: active,
+                onSelected: (_) => setState(() => onChange(value)),
+                selectedColor: const Color(0xFFDCE7FF),
+                labelStyle: TextStyle(
+                  color: active ? royalBlue : navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _badgeChoice(String value, IconData icon) {
+    final active = chosenBadges.contains(value);
+    return FilterChip(
+      avatar: Icon(icon, size: 19, color: active ? Colors.white : royalBlue),
+      label: Text(value),
+      selected: active,
+      showCheckmark: false,
+      selectedColor: royalBlue,
+      backgroundColor: const Color(0xFFF2F5FF),
+      labelStyle: TextStyle(
+        color: active ? Colors.white : navy,
+        fontWeight: FontWeight.w800,
+      ),
+      onSelected: (checked) {
+        setState(() {
+          if (checked) {
+            chosenBadges.add(value);
+          } else {
+            chosenBadges.remove(value);
+          }
+        });
+      },
     );
   }
 
@@ -1518,81 +1634,108 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ),
             yellowHeading('CARD'),
             choices(
-              'Byline',
+              'Byline Box',
               ['Classic', 'Royal', 'Premium', 'Legend'],
               byline,
               (value) => byline = value,
             ),
             choices(
-              'Frame',
+              'Frame Box',
               ['Golden Frame', 'Royal Frame', 'Diamond Frame'],
               frame,
               (value) => frame = value,
             ),
             choices(
-              'Themes',
+              'Themes Box',
               ['Royal', 'Ocean', 'Midnight', 'Golden'],
               theme,
               (value) => theme = value,
             ),
             choices(
-              'Ornament',
+              'Ornament Box',
               ['Classic', 'Royal Ornament', 'Diamond Ornament'],
               ornament,
               (value) => ornament = value,
             ),
-            sectionTitle('Entry'),
-            Wrap(
-              spacing: 18,
-              children: List.generate(3, (index) {
-                final value = 'Entry ${index + 1}';
-                final active = entry == value;
-                return GestureDetector(
-                  onTap: () => setState(() => entry = value),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.auto_awesome,
-                        color: active ? royalBlue : const Color(0xFF8993A8),
-                        size: 30,
-                      ),
-                      Text(
-                        value,
-                        style: TextStyle(
-                          color: active ? royalBlue : navy,
-                          fontWeight: FontWeight.w800,
-                          decoration: active
-                              ? TextDecoration.underline
-                              : TextDecoration.none,
+            choices(
+              'Party Box',
+              ['Party Classic', 'Royal Party', 'Diamond Party'],
+              party,
+              (value) => party = value,
+            ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Entry Box',
+                      style: TextStyle(
+                          color: navy,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15)),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 22,
+                    runSpacing: 12,
+                    children: List.generate(3, (index) {
+                      final value = 'Entry ${index + 1}';
+                      final active = entry == value;
+                      return GestureDetector(
+                        onTap: () => setState(() => entry = value),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              color: active
+                                  ? royalBlue
+                                  : const Color(0xFF8993A8),
+                              size: 30,
+                            ),
+                            Text(
+                              value,
+                              style: TextStyle(
+                                color: active ? royalBlue : navy,
+                                fontWeight: FontWeight.w800,
+                                decoration: active
+                                    ? TextDecoration.underline
+                                    : TextDecoration.none,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                      );
+                    }),
                   ),
-                );
-              }),
+                ],
+              ),
             ),
             yellowHeading('BADGE'),
-            ...['Millionaire', 'Gift', 'Money', 'Game', 'Room'].map(
-              (value) => CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  value,
-                  style: const TextStyle(
-                    color: navy,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                value: chosenBadges.contains(value),
-                activeColor: royalBlue,
-                onChanged: (checked) {
-                  setState(() {
-                    if (checked == true) {
-                      chosenBadges.add(value);
-                    } else {
-                      chosenBadges.remove(value);
-                    }
-                  });
-                },
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _badgeChoice('Millionaire', Icons.workspace_premium_rounded),
+                  _badgeChoice('Gifting', Icons.card_giftcard_rounded),
+                  _badgeChoice('Gaming', Icons.sports_esports_rounded),
+                  _badgeChoice('Room', Icons.meeting_room_rounded),
+                  _badgeChoice('Money', Icons.payments_rounded),
+                ],
               ),
             ),
             const SizedBox(height: 18),
@@ -1619,6 +1762,7 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
   final TransformationController transformController =
       TransformationController();
   bool processing = false;
+  double zoom = 1.0;
 
   @override
   void dispose() {
@@ -1626,17 +1770,24 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
     super.dispose();
   }
 
+  void setZoom(double value) {
+    setState(() => zoom = value);
+    final current = transformController.value.clone();
+    final translation = current.getTranslation();
+    transformController.value = Matrix4.identity()
+      ..translate(translation.x, translation.y)
+      ..scale(value);
+  }
+
   Future<void> done() async {
     if (processing) return;
     setState(() => processing = true);
-
     try {
       final boundary =
           cropKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final captured = await boundary.toImage(pixelRatio: 1.5);
       final png = await captured.toByteData(format: ui.ImageByteFormat.png);
       captured.dispose();
-
       if (png == null) throw Exception('Could not crop photo.');
 
       final raw = png.buffer.asUint8List();
@@ -1658,11 +1809,9 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
         if (base64Encode(compressed).length <= 450000) break;
       }
 
-      if (compressed == null ||
-          base64Encode(compressed).length > 450000) {
+      if (compressed == null || base64Encode(compressed).length > 450000) {
         throw Exception('Photo is still too large. Please choose another.');
       }
-
       if (mounted) Navigator.pop(context, compressed);
     } catch (e) {
       if (mounted) {
@@ -1675,82 +1824,116 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
     }
   }
 
+  Widget blueAction(String label, VoidCallback? onPressed) => SizedBox(
+        height: 43,
+        child: ElevatedButton(
+          onPressed: onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: royalBlue,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 17),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: gold, width: 1),
+            ),
+          ),
+          child: Text(label,
+              style: const TextStyle(fontWeight: FontWeight.w900)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
-          title: const Text('Crop Profile Photo'),
-          leading: TextButton(
-            onPressed: processing ? null : () => Navigator.pop(context),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: processing ? null : done,
-              child: processing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        color: gold,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : const Text(
-                      'Done',
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                child: Row(
+                  children: [
+                    blueAction(
+                      'Cancel',
+                      processing ? null : () => Navigator.pop(context),
+                    ),
+                    const Spacer(),
+                    const Text(
+                      'Edit Profile Photo',
                       style: TextStyle(
-                        color: gold,
-                        fontWeight: FontWeight.w900,
-                      ),
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900),
                     ),
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            const SizedBox(height: 18),
-            const Text(
-              'Drag the photo and use pinch zoom to choose the visible area.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white),
-            ),
-            const SizedBox(height: 24),
-            Expanded(
-              child: Center(
-                child: RepaintBoundary(
-                  key: cropKey,
-                  child: ClipOval(
-                    child: SizedBox(
-                      width: 280,
-                      height: 280,
-                      child: InteractiveViewer(
-                        transformationController: transformController,
-                        minScale: 0.7,
-                        maxScale: 4,
-                        boundaryMargin: const EdgeInsets.all(300),
-                        child: Image.memory(
-                          widget.imageBytes,
-                          width: 360,
-                          height: 360,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
+                    const Spacer(),
+                    blueAction(
+                      processing ? 'Saving…' : 'Done',
+                      processing ? null : done,
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.all(22),
-              child: Text(
-                'Cancel returns to Edit Profile. Tap the camera again to choose another photo.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 12),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Text(
+                  'Photo ko drag karein aur zoom slider se size adjust karein.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size = (constraints.maxWidth * .88)
+                        .clamp(240.0, 420.0)
+                        .toDouble();
+                    return Center(
+                      child: RepaintBoundary(
+                        key: cropKey,
+                        child: ClipOval(
+                          child: SizedBox(
+                            width: size,
+                            height: size,
+                            child: InteractiveViewer(
+                              transformationController: transformController,
+                              minScale: .7,
+                              maxScale: 4,
+                              boundaryMargin: const EdgeInsets.all(500),
+                              child: Image.memory(
+                                widget.imageBytes,
+                                width: size * 1.25,
+                                height: size * 1.25,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(25, 10, 25, 24),
+                child: Row(
+                  children: [
+                    const Icon(Icons.zoom_out, color: Colors.white),
+                    Expanded(
+                      child: Slider(
+                        value: zoom.clamp(1.0, 4.0),
+                        min: 1,
+                        max: 4,
+                        divisions: 30,
+                        activeColor: royalBlue,
+                        inactiveColor: Colors.white24,
+                        onChanged: processing ? null : setZoom,
+                      ),
+                    ),
+                    const Icon(Icons.zoom_in, color: Colors.white),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       );
 }
