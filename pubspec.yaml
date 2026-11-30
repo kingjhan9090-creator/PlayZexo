@@ -11,15 +11,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
   cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
   flutter_lints: ^4.0.0
-
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
@@ -27,4 +25,10 @@ flutter:
   assets:
     - playzexo_logo-1.png
     - welcome_banner-1.png
+    - PlayZexo Crown Gaming Emblem.png
 
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "PlayZexo Crown Gaming Emblem.png"
+  min_sdk_android: 21
