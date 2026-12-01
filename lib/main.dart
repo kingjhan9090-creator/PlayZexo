@@ -938,71 +938,31 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> loadProfile() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      if (mounted) setState(() { profileLoaded = true; profileError = true; });
-      return;
-    }
-    final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
+    if (user == null) return;
     try {
-      // Load the saved profile first. A temporary ID-server issue must not
-      // hide the user's name, bio, country or photo.
-      var doc = await ref.get();
-      if (!doc.exists) {
-        await createProfileIfMissing(user);
-        doc = await ref.get();
-      }
-      final saved = doc.data() ?? <String, dynamic>{};
-      final authName = (user.displayName?.trim().isNotEmpty == true)
-          ? user.displayName!.trim()
-          : (user.email?.split('@').first ?? 'PlayZexo User');
-      if (mounted) {
-        setState(() {
-          profile = {
-            ...profile,
-            ...saved,
-            'name': (saved['name']?.toString().trim().isNotEmpty == true)
-                ? saved['name'].toString()
-                : authName,
-          };
-          profileLoaded = true;
-          profileError = false;
-        });
-      }
-
-      // Never treat a legacy six-digit value as a PlayZexo ID.
-      final savedId = saved['userId']?.toString() ?? '';
-      final savedGolden = saved['isGoldenId'] == true;
-      final savedIdValid = savedGolden
-          ? RegExp(r'\d{5}$').hasMatch(savedId)
-          : RegExp(r'\d{10}$').hasMatch(savedId);
-      if (!savedIdValid) {
-        try {
-          final idData = await assignPlayZexoId(user);
-          await ref.set({
-            'uid': user.uid,
-            'email': user.email ?? '',
-            'userId': idData['userId'],
-            'isGoldenId': idData['isGoldenId'],
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-          if (!mounted) return;
-          setState(() {
-            profile['userId'] = idData['userId'];
-            profile['isGoldenId'] = idData['isGoldenId'];
-          });
-        } catch (idError) {
-          debugPrint('PlayZexo ID assignment error: $idError');
-          // Keep the rest of the profile visible even if ID assignment
-          // is temporarily unavailable.
-        }
-      }
-    } catch (e) {
+      final results = await Future.wait([
+        assignPlayZexoId(user),
+        FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+      ]);
+      final idData = results[0] as Map<String, dynamic>;
+      final doc = results[1] as DocumentSnapshot<Map<String, dynamic>>;
+      final updated = <String, dynamic>{
+        ...?doc.data(),
+        'userId': idData['userId'],
+        'isGoldenId': idData['isGoldenId'],
+      };
+      if (!mounted) return;
+      setState(() {
+        profile = {...profile, ...updated};
+        profileLoaded = true;
+        profileError = false;
+      });
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         profileLoaded = true;
         profileError = true;
       });
-      debugPrint('PlayZexo profile load error: $e');
     }
   }
 
@@ -1017,14 +977,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final d = profile;
-    final currentUser = FirebaseAuth.instance.currentUser;
-    final fallbackName = currentUser?.displayName?.trim().isNotEmpty == true
-        ? currentUser!.displayName!.trim()
-        : (currentUser?.email?.split('@').first ?? 'PlayZexo User');
-    final storedName = d['name']?.toString().trim() ?? '';
-    final name = storedName.isEmpty || storedName == 'PlayZexo User'
-        ? fallbackName
-        : storedName;
+    final name = d['name']?.toString() ?? 'PlayZexo User';
     final bio = d['bio']?.toString() ?? '';
     final gender = d['gender']?.toString() ?? 'None';
     final country = d['country']?.toString() ?? 'United Arab Emirates';
@@ -1120,13 +1073,13 @@ class _ProfilePageState extends State<ProfilePage> {
                 style: const TextStyle(
                     color: navy, fontSize: 22, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
-            if (id != '—' && isGolden && RegExp(r'\d{5}$').hasMatch(id))
+            if (id != '—' && isGolden)
               GoldenIdCard(userId: id)
             else
               Text(
-                id == '—' ? 'PlayZexo ID is being assigned' : 'ID: $id',
+                id == '—' ? 'PlayZexo ID loading…' : 'ID: $id',
                 style: const TextStyle(
-                  color: Colors.black,
+                  color: royalBlue,
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.2,
@@ -1239,7 +1192,7 @@ class _GoldenIdCardState extends State<GoldenIdCard>
                 const SizedBox(height: 3),
                 Text(widget.userId,
                     style: const TextStyle(
-                        color: Color(0xFFFFE45C),
+                        color: Color(0xFF382300),
                         fontSize: 19,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 2)),
@@ -1399,11 +1352,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
-          .set({
-        'uid': user.uid,
-        'email': user.email ?? '',
-        ...data,
-      }, SetOptions(merge: true));
+          .update(data);
 
       widget.onSaved();
       if (mounted) Navigator.pop(context);
@@ -1438,7 +1387,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1451,40 +1400,57 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ],
       ),
-      child: Text(title,
-          style: const TextStyle(
-              color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.map((value) {
+              final active = selected == value;
+              return ChoiceChip(
+                label: Text(value),
+                selected: active,
+                onSelected: (_) => setState(() => onChange(value)),
+                selectedColor: const Color(0xFFDCE7FF),
+                labelStyle: TextStyle(
+                  color: active ? royalBlue : navy,
+                  fontWeight: FontWeight.w700,
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _badgeChoice(String value, IconData icon) {
     final active = chosenBadges.contains(value);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 9),
-      child: OutlinedButton.icon(
-        onPressed: () {
-          setState(() {
-            if (active) {
-              chosenBadges.remove(value);
-            } else {
-              chosenBadges.add(value);
-            }
-          });
-        },
-        icon: Icon(icon, color: active ? Colors.white : royalBlue, size: 23),
-        label: Text(value,
-            style: TextStyle(
-                color: active ? Colors.white : navy,
-                fontWeight: FontWeight.w900)),
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          backgroundColor: active ? royalBlue : const Color(0xFFF2F5FF),
-          side: BorderSide(color: active ? gold : const Color(0xFFDCE5FF)),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        ),
+    return FilterChip(
+      avatar: Icon(icon, size: 19, color: active ? Colors.white : royalBlue),
+      label: Text(value),
+      selected: active,
+      showCheckmark: false,
+      selectedColor: royalBlue,
+      backgroundColor: const Color(0xFFF2F5FF),
+      labelStyle: TextStyle(
+        color: active ? Colors.white : navy,
+        fontWeight: FontWeight.w800,
       ),
+      onSelected: (checked) {
+        setState(() {
+          if (checked) {
+            chosenBadges.add(value);
+          } else {
+            chosenBadges.remove(value);
+          }
+        });
+      },
     );
   }
 
@@ -1714,7 +1680,40 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           color: navy,
                           fontWeight: FontWeight.w900,
                           fontSize: 15)),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 22,
+                    runSpacing: 12,
+                    children: List.generate(3, (index) {
+                      final value = 'Entry ${index + 1}';
+                      final active = entry == value;
+                      return GestureDetector(
+                        onTap: () => setState(() => entry = value),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              color: active
+                                  ? royalBlue
+                                  : const Color(0xFF8993A8),
+                              size: 30,
+                            ),
+                            Text(
+                              value,
+                              style: TextStyle(
+                                color: active ? royalBlue : navy,
+                                fontWeight: FontWeight.w800,
+                                decoration: active
+                                    ? TextDecoration.underline
+                                    : TextDecoration.none,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
                 ],
               ),
             ),
@@ -1727,8 +1726,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFFDCE5FF)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _badgeChoice('Millionaire', Icons.workspace_premium_rounded),
                   _badgeChoice('Gifting', Icons.card_giftcard_rounded),
@@ -1763,7 +1763,6 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
       TransformationController();
   bool processing = false;
   double zoom = 1.0;
-  int quarterTurns = 0;
 
   @override
   void dispose() {
@@ -1773,7 +1772,11 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
 
   void setZoom(double value) {
     setState(() => zoom = value);
-    transformController.value = Matrix4.identity()..scale(value);
+    final current = transformController.value.clone();
+    final translation = current.getTranslation();
+    transformController.value = Matrix4.identity()
+      ..translate(translation.x, translation.y)
+      ..scale(value);
   }
 
   Future<void> done() async {
@@ -1880,8 +1883,8 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final size = (constraints.maxWidth * .94)
-                        .clamp(270.0, 460.0)
+                    final size = (constraints.maxWidth * .88)
+                        .clamp(240.0, 420.0)
                         .toDouble();
                     return Center(
                       child: RepaintBoundary(
@@ -1895,45 +1898,18 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                               minScale: .7,
                               maxScale: 4,
                               boundaryMargin: const EdgeInsets.all(500),
-                              child: RotatedBox(
-                                  quarterTurns: quarterTurns,
-                                  child: Image.memory(
-                                    widget.imageBytes,
-                                    width: size * 1.35,
-                                    height: size * 1.35,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
+                              child: Image.memory(
+                                widget.imageBytes,
+                                width: size * 1.25,
+                                height: size * 1.25,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     );
                   },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Rotate left',
-                      onPressed: processing
-                          ? null
-                          : () => setState(() => quarterTurns = (quarterTurns + 3) % 4),
-                      icon: const Icon(Icons.rotate_left, color: Colors.white, size: 30),
-                    ),
-                    const Text('Rotate photo',
-                        style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
-                    IconButton(
-                      tooltip: 'Rotate right',
-                      onPressed: processing
-                          ? null
-                          : () => setState(() => quarterTurns = (quarterTurns + 1) % 4),
-                      icon: const Icon(Icons.rotate_right, color: Colors.white, size: 30),
-                    ),
-                  ],
                 ),
               ),
               Padding(
