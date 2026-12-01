@@ -228,22 +228,7 @@ class _LoginSignupPageState extends State<LoginSignupPage> {
       if (user == null) throw Exception('Account could not be created.');
       // Create the Firestore profile even if the ID service needs repair.
       await createProfileIfMissing(user);
-      final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-      final savedProfile = await userRef.get();
-      final savedData = savedProfile.data() ?? <String, dynamic>{};
-      final savedId = savedData['userId']?.toString() ?? '';
-      final savedGolden = savedData['isGoldenId'] == true;
-      final savedIdValid = savedGolden
-          ? RegExp(r'^\d{5}$').hasMatch(savedId)
-          : RegExp(r'^\d{10}$').hasMatch(savedId);
-      if (!savedIdValid || !isLogin) {
-        final idData = await assignPlayZexoId(user);
-        await userRef.set({
-          'userId': idData['userId'],
-          'isGoldenId': idData['isGoldenId'],
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      }
+      await assignPlayZexoId(user);
     } on FirebaseAuthException catch (e) {
       final text = switch (e.code) {
         'email-already-in-use' => 'This email is already registered.',
@@ -953,44 +938,71 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> loadProfile() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      if (mounted) setState(() { profileLoaded = true; profileError = true; });
+      return;
+    }
+    final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
     try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users').doc(user.uid).get();
-      final stored = doc.data() ?? <String, dynamic>{};
-      final storedId = stored['userId']?.toString() ?? '';
-      final storedGolden = stored['isGoldenId'] == true;
-      final storedValid = storedGolden
-          ? RegExp(r'^\d{5}$').hasMatch(storedId)
-          : RegExp(r'^\d{10}$').hasMatch(storedId);
-      Map<String, dynamic> idData;
-      if (storedValid) {
-        idData = {'userId': storedId, 'isGoldenId': storedGolden};
-      } else {
-        idData = await assignPlayZexoId(user);
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'userId': idData['userId'],
-          'isGoldenId': idData['isGoldenId'],
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+      // Load the saved profile first. A temporary ID-server issue must not
+      // hide the user's name, bio, country or photo.
+      var doc = await ref.get();
+      if (!doc.exists) {
+        await createProfileIfMissing(user);
+        doc = await ref.get();
       }
-      final updated = <String, dynamic>{
-        ...stored,
-        'userId': idData['userId'],
-        'isGoldenId': idData['isGoldenId'],
-      };
-      if (!mounted) return;
-      setState(() {
-        profile = {...profile, ...updated};
-        profileLoaded = true;
-        profileError = false;
-      });
-    } catch (_) {
+      final saved = doc.data() ?? <String, dynamic>{};
+      final authName = (user.displayName?.trim().isNotEmpty == true)
+          ? user.displayName!.trim()
+          : (user.email?.split('@').first ?? 'PlayZexo User');
+      if (mounted) {
+        setState(() {
+          profile = {
+            ...profile,
+            ...saved,
+            'name': (saved['name']?.toString().trim().isNotEmpty == true)
+                ? saved['name'].toString()
+                : authName,
+          };
+          profileLoaded = true;
+          profileError = false;
+        });
+      }
+
+      // Never treat a legacy six-digit value as a PlayZexo ID.
+      final savedId = saved['userId']?.toString() ?? '';
+      final savedGolden = saved['isGoldenId'] == true;
+      final savedIdValid = savedGolden
+          ? RegExp(r'\d{5}$').hasMatch(savedId)
+          : RegExp(r'\d{10}$').hasMatch(savedId);
+      if (!savedIdValid) {
+        try {
+          final idData = await assignPlayZexoId(user);
+          await ref.set({
+            'uid': user.uid,
+            'email': user.email ?? '',
+            'userId': idData['userId'],
+            'isGoldenId': idData['isGoldenId'],
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          if (!mounted) return;
+          setState(() {
+            profile['userId'] = idData['userId'];
+            profile['isGoldenId'] = idData['isGoldenId'];
+          });
+        } catch (idError) {
+          debugPrint('PlayZexo ID assignment error: $idError');
+          // Keep the rest of the profile visible even if ID assignment
+          // is temporarily unavailable.
+        }
+      }
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         profileLoaded = true;
         profileError = true;
       });
+      debugPrint('PlayZexo profile load error: $e');
     }
   }
 
@@ -1005,7 +1017,14 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final d = profile;
-    final name = d['name']?.toString() ?? 'PlayZexo User';
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final fallbackName = currentUser?.displayName?.trim().isNotEmpty == true
+        ? currentUser!.displayName!.trim()
+        : (currentUser?.email?.split('@').first ?? 'PlayZexo User');
+    final storedName = d['name']?.toString().trim() ?? '';
+    final name = storedName.isEmpty || storedName == 'PlayZexo User'
+        ? fallbackName
+        : storedName;
     final bio = d['bio']?.toString() ?? '';
     final gender = d['gender']?.toString() ?? 'None';
     final country = d['country']?.toString() ?? 'United Arab Emirates';
@@ -1101,11 +1120,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 style: const TextStyle(
                     color: navy, fontSize: 22, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
-            if (id != '—' && isGolden)
+            if (id != '—' && isGolden && RegExp(r'\d{5}$').hasMatch(id))
               GoldenIdCard(userId: id)
             else
               Text(
-                id == '—' ? 'PlayZexo ID unavailable' : 'ID: $id',
+                id == '—' ? 'PlayZexo ID is being assigned' : 'ID: $id',
                 style: const TextStyle(
                   color: Colors.black,
                   fontSize: 14,
@@ -1220,14 +1239,7 @@ class _GoldenIdCardState extends State<GoldenIdCard>
                 const SizedBox(height: 3),
                 Text(widget.userId,
                     style: const TextStyle(
-                        color: Color(0xFFFFD84D),
-                        shadows: [
-                          Shadow(
-                            color: Color(0xFF704600),
-                            blurRadius: 3,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
+                        color: Color(0xFFFFE45C),
                         fontSize: 19,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 2)),
@@ -1387,7 +1399,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
-          .update(data);
+          .set({
+        'uid': user.uid,
+        'email': user.email ?? '',
+        ...data,
+      }, SetOptions(merge: true));
 
       widget.onSaved();
       if (mounted) Navigator.pop(context);
@@ -1422,7 +1438,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1435,78 +1451,39 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: const TextStyle(
-                  color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: options.map((value) {
-              final active = selected == value;
-              return ChoiceChip(
-                label: Text(value),
-                selected: active,
-                onSelected: (_) => setState(() => onChange(value)),
-                selectedColor: const Color(0xFFDCE7FF),
-                labelStyle: TextStyle(
-                  color: active ? royalBlue : navy,
-                  fontWeight: FontWeight.w700,
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
+      child: Text(title,
+          style: const TextStyle(
+              color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
     );
   }
 
-  Widget emptyCardBox(String title) => Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFDCE5FF)),
-          boxShadow: [
-            BoxShadow(color: navy.withValues(alpha: .05), blurRadius: 8,
-                offset: const Offset(0, 3)),
-          ],
-        ),
-        child: Text(title, style: const TextStyle(
-          color: navy, fontWeight: FontWeight.w900, fontSize: 15)),
-      );
-
   Widget _badgeChoice(String value, IconData icon) {
     final active = chosenBadges.contains(value);
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => setState(() {
-        if (active) { chosenBadges.remove(value); } else { chosenBadges.add(value); }
-      }),
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-        decoration: BoxDecoration(
-          color: active ? royalBlue : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: active ? gold : const Color(0xFFDCE5FF),
-              width: active ? 2 : 1),
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 9),
+      child: OutlinedButton.icon(
+        onPressed: () {
+          setState(() {
+            if (active) {
+              chosenBadges.remove(value);
+            } else {
+              chosenBadges.add(value);
+            }
+          });
+        },
+        icon: Icon(icon, color: active ? Colors.white : royalBlue, size: 23),
+        label: Text(value,
+            style: TextStyle(
+                color: active ? Colors.white : navy,
+                fontWeight: FontWeight.w900)),
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          backgroundColor: active ? royalBlue : const Color(0xFFF2F5FF),
+          side: BorderSide(color: active ? gold : const Color(0xFFDCE5FF)),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         ),
-        child: Row(children: [
-          Icon(icon, size: 26, color: active ? Colors.white : royalBlue),
-          const SizedBox(width: 14),
-          Expanded(child: Text(value, style: TextStyle(
-            color: active ? Colors.white : navy,
-            fontSize: 16, fontWeight: FontWeight.w900))),
-          Icon(active ? Icons.check_circle : Icons.circle_outlined,
-              color: active ? gold : const Color(0xFF9AA5BA)),
-        ]),
       ),
     );
   }
@@ -1690,21 +1667,76 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
             ),
             yellowHeading('CARD'),
-            emptyCardBox('Byline Box'),
-            emptyCardBox('Frame Box'),
-            emptyCardBox('Themes Box'),
-            emptyCardBox('Ornament Box'),
-            emptyCardBox('Entry Box'),
-            emptyCardBox('Party Box'),
+            choices(
+              'Byline Box',
+              ['Classic', 'Royal', 'Premium', 'Legend'],
+              byline,
+              (value) => byline = value,
+            ),
+            choices(
+              'Frame Box',
+              ['Golden Frame', 'Royal Frame', 'Diamond Frame'],
+              frame,
+              (value) => frame = value,
+            ),
+            choices(
+              'Themes Box',
+              ['Royal', 'Ocean', 'Midnight', 'Golden'],
+              theme,
+              (value) => theme = value,
+            ),
+            choices(
+              'Ornament Box',
+              ['Classic', 'Royal Ornament', 'Diamond Ornament'],
+              ornament,
+              (value) => ornament = value,
+            ),
+            choices(
+              'Party Box',
+              ['Party Classic', 'Royal Party', 'Diamond Party'],
+              party,
+              (value) => party = value,
+            ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Entry Box',
+                      style: TextStyle(
+                          color: navy,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15)),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
             yellowHeading('BADGE'),
-            Column(
-              children: [
-                _badgeChoice('Millionaire', Icons.workspace_premium_rounded),
-                _badgeChoice('Gifting', Icons.card_giftcard_rounded),
-                _badgeChoice('Gaming', Icons.sports_esports_rounded),
-                _badgeChoice('Room', Icons.meeting_room_rounded),
-                _badgeChoice('Money', Icons.payments_rounded),
-              ],
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _badgeChoice('Millionaire', Icons.workspace_premium_rounded),
+                  _badgeChoice('Gifting', Icons.card_giftcard_rounded),
+                  _badgeChoice('Gaming', Icons.sports_esports_rounded),
+                  _badgeChoice('Room', Icons.meeting_room_rounded),
+                  _badgeChoice('Money', Icons.payments_rounded),
+                ],
+              ),
             ),
             const SizedBox(height: 18),
             const Text(
@@ -1731,16 +1763,7 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
       TransformationController();
   bool processing = false;
   double zoom = 1.0;
-  double rotation = 0.0;
-  double cropSize = 360.0;
-
-  void applyTransform() {
-    transformController.value = Matrix4.identity()
-      ..translate(cropSize / 2, cropSize / 2)
-      ..rotateZ(rotation)
-      ..scale(zoom)
-      ..translate(-cropSize / 2, -cropSize / 2);
-  }
+  int quarterTurns = 0;
 
   @override
   void dispose() {
@@ -1750,12 +1773,7 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
 
   void setZoom(double value) {
     setState(() => zoom = value);
-    applyTransform();
-  }
-
-  void rotatePhoto() {
-    setState(() => rotation += 1.57079632679);
-    applyTransform();
+    transformController.value = Matrix4.identity()..scale(value);
   }
 
   Future<void> done() async {
@@ -1854,7 +1872,7 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 child: Text(
-                  'Photo ko circle ke andar drag karein, zoom karein aur rotate button se ghumayein.',
+                  'Photo ko drag karein aur zoom slider se size adjust karein.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
@@ -1863,9 +1881,8 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final size = (constraints.maxWidth * .94)
-                        .clamp(280.0, 480.0)
+                        .clamp(270.0, 460.0)
                         .toDouble();
-                    cropSize = size;
                     return Center(
                       child: RepaintBoundary(
                         key: cropKey,
@@ -1875,17 +1892,18 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                             height: size,
                             child: InteractiveViewer(
                               transformationController: transformController,
-                              minScale: 1,
+                              minScale: .7,
                               maxScale: 4,
-                              boundaryMargin: const EdgeInsets.all(700),
-                              child: SizedBox(
-                                width: size,
-                                height: size,
-                                child: Image.memory(
-                                  widget.imageBytes,
-                                  fit: BoxFit.cover,
+                              boundaryMargin: const EdgeInsets.all(500),
+                              child: RotatedBox(
+                                  quarterTurns: quarterTurns,
+                                  child: Image.memory(
+                                    widget.imageBytes,
+                                    width: size * 1.35,
+                                    height: size * 1.35,
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
-                              ),
                             ),
                           ),
                         ),
@@ -1895,15 +1913,33 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 6, 20, 22),
+                padding: const EdgeInsets.only(top: 4),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
-                      tooltip: 'Rotate photo',
-                      onPressed: processing ? null : rotatePhoto,
-                      icon: const Icon(Icons.rotate_right_rounded,
-                          color: Colors.white, size: 28),
+                      tooltip: 'Rotate left',
+                      onPressed: processing
+                          ? null
+                          : () => setState(() => quarterTurns = (quarterTurns + 3) % 4),
+                      icon: const Icon(Icons.rotate_left, color: Colors.white, size: 30),
                     ),
+                    const Text('Rotate photo',
+                        style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                    IconButton(
+                      tooltip: 'Rotate right',
+                      onPressed: processing
+                          ? null
+                          : () => setState(() => quarterTurns = (quarterTurns + 1) % 4),
+                      icon: const Icon(Icons.rotate_right, color: Colors.white, size: 30),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(25, 10, 25, 24),
+                child: Row(
+                  children: [
                     const Icon(Icons.zoom_out, color: Colors.white),
                     Expanded(
                       child: Slider(
